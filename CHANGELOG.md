@@ -3,6 +3,22 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.21
+
+### Added
+
+- **Refresh pipeline** (`scripts/refresh.py`): reports new upstream Markdown
+  files in the watched directories that the manifest doesn't track. A recorded
+  baseline keeps the first run quiet; later additions appear under "New
+  upstream files" in `_sources/CHANGES.md` and the refresh PR body. Nothing is
+  tracked automatically (PR #48).
+
+### Fixed
+
+- **Refresh pipeline**: rename self-heal (1.4.20) never ran for sources whose
+  `base_url` has a sub-path (cheat sheets, ASVS, Top 10). Tree paths are now
+  relative to `base_url` (PR #48).
+
 ## 1.4.20
 
 ### Changed
