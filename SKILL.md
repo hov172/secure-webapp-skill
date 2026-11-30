@@ -57,8 +57,8 @@ Flag these in passing when seen in web code, with one concrete fix:
 10. Open redirects from unvalidated `next`, `returnTo`, or URL parameters.
 11. SSRF from user-supplied URLs without allowlists and private-IP blocking after DNS and redirects.
 12. Logs containing passwords, tokens, session IDs, secrets, or unnecessary PII.
-13. Client-only security controls: hidden fields, disabled buttons, client role claims, frontend-only validation.
-14. File uploads without size, type, path, storage, or generated-name controls.
+13. Client-only security controls: hidden fields, disabled buttons, client role claims, frontend-only validation. A server that accepts a client-supplied role or permission for a privileged action is an authorization bypass: rate **critical**.
+14. File uploads without size, type, path, storage, or generated-name controls. Rate **critical** when the client controls the filename or path, or the file lands in a web-served directory: that is arbitrary file write and often code execution.
 15. Fail-open exception paths around auth, authorization, rate limits, feature flags, or transactions.
 16. Non-atomic balance, quota, payment, inventory, coupon, or one-time-token state changes.
 17. Model/LLM output reaching a sink unchecked — `innerHTML`, shell, SQL, file paths, `fetch` URLs, or a downstream agent. Treat it as untrusted input.
