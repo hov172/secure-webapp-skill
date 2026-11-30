@@ -3,6 +3,34 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.30
+
+### Fixed
+
+- **References** (`auth-and-sessions.md`, `tokens-and-oauth.md`,
+  `authorization.md`): a cross-model review (Codex, `gpt-6.2-astra`) of the
+  1.4.22 to 1.4.29 guidance found 34 problems, and a second pass over the fixes
+  found 12 more. All were checked against the primary specs where available
+  and corrected:
+  - SAML: replay window follows the bearer `SubjectConfirmationData`
+    `NotOnOrAfter`; the Redirect binding can't carry the SSO Response; bearer
+    `NotBefore` must be absent; every `AudienceRestriction` must admit the SP;
+    the expected IdP is bound to the key and issuer; `InResponseTo` rules for
+    solicited and unsolicited responses; safe XML parsing; use a maintained
+    library.
+  - OAuth/OIDC: mix-up defense bound to the browser transaction, RFC 8414
+    metadata issuer rule, back-channel logout token verification and the ASVS
+    L2 `typ` requirement, RP-initiated logout hint rules, DPoP versus mTLS
+    verification, user versus client principals (RFC 9068), step-up (RFC 9470),
+    loopback redirects (RFC 8252), ASVS levels on refresh-token, grant and PAR
+    rules, device-flow code handling.
+  - WebAuthn and TOTP: `crossOrigin`/`topOrigin`, `userHandle`, `none`
+    attestation, `uvInitialized`, first-credential bootstrap, per-token
+    monotonic TOTP replay state.
+  - Authorization: policy-engine diagnostics (a permit can mask a failed
+    mandatory restriction), authorized-only counts and facets, decision caches
+    keyed on session context.
+
 ## 1.4.29
 
 ### Fixed
