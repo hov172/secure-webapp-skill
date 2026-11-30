@@ -22,7 +22,7 @@ The fundamental rules:
 
 What goes WRONG:
 
-- Secrets committed to git (even if later removed — git history retains them; rotate immediately if pushed).
+- Secrets committed to git (even if later removed — git history retains them; rotate immediately if pushed). **Severity: critical** for live payment, database, cloud, or signing/JWT secrets — a leaked signing key lets anyone forge sessions, and repo read access is enough to use any of them. Lower only for clearly dummy or test-only values.
 - Secrets in CI/CD logs (configure your CI to mask secret values in output).
 - Secrets baked into container images (visible to anyone with image pull access).
 - Secrets in browser-exposed env vars (anything `NEXT_PUBLIC_*` etc. is *intentionally* exposed).

@@ -3,6 +3,16 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.25
+
+### Changed
+
+- **Severity calibration** (`SKILL.md`, `secrets-and-config.md`): live payment,
+  database, cloud, or signing/JWT secrets committed to source are rated
+  **critical**. In three blind evals of the detection corpus the skill found the
+  hardcoded-secrets fixture every time but rated it `high` each time; after this
+  change two of two runs rate it `critical`.
+
 ## 1.4.24
 
 ### Changed

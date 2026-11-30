@@ -46,7 +46,7 @@ Load only the references the task needs. Never bulk-load them all.
 Flag these in passing when seen in web code, with one concrete fix:
 
 1. Missing server-side auth/ownership checks on resource routes. Prefer query-level scoping such as `WHERE owner_id = :current_user`.
-2. Hardcoded secrets, credentials, JWT secrets, API keys, or committed `.env` files.
+2. Hardcoded secrets, credentials, JWT secrets, API keys, or committed `.env` files. Rate live payment, database, cloud, or signing/JWT secrets in source as **critical**: anyone with read access to the code can impersonate the app or forge sessions.
 3. String-built SQL/NoSQL/shell queries. Use parameterized queries, safe builders, or argv APIs.
 4. Plaintext or fast-hashed passwords. Use argon2id, scrypt, or bcrypt; PBKDF2 only where required.
 5. JWT verification with unpinned algorithms, missing `exp`/`iss`/`aud` checks, or secrets in code.
