@@ -64,6 +64,24 @@ The corpus is excluded from the shipped `.skill` archive. Running
 `eval_skill.py --check` from an installed copy skips with an explanation rather
 than failing, since the fixtures only exist in the repository.
 
+## Unit tests (no model, stdlib only)
+
+Run each with `python3 -B tests/<file>`; `-B` matters because `check_skill.py`
+fails if it finds a `__pycache__`.
+
+- `test_refresh_heal.py`: `scripts/refresh.py` follows files renamed upstream,
+  rewrites `manifest.json` and `reference_map.json`, and reports new upstream
+  files once.
+- `test_eval_grader.py`: the behavioral-eval grader judges each fixture on its
+  most severe matching finding.
+- `test_release_artifacts.py`: the committed `secure-webapp.skill` and
+  `SHA256SUMS` agree with each other and with the committed `SKILL.md`,
+  references and version.
+
+CI runs all three, and `CLAUDE.md` declares them (with the structural gates) as
+the repo's `gstack:verify:` line for `/build-check`. `.gstack/pregate.json` maps
+the generated release files to `test_release_artifacts.py`.
+
 ## Adding a fixture
 
 Add a watchlist item to `SKILL.md` and the structural gate goes red until a
