@@ -57,6 +57,18 @@ jobs:
           else
             echo "body=_No reference edits proposed this run._" >> "$GITHUB_OUTPUT"
           fi
+      - name: Collect new upstream files for the PR body
+        id: new_files
+        run: |
+          if grep -q "^## New upstream files" _sources/CHANGES.md; then
+            {
+              echo "body<<SWEOF"
+              awk '/^## New upstream files/{f=1; print; next} /^## /{f=0} f' _sources/CHANGES.md
+              echo "SWEOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "body=" >> "$GITHUB_OUTPUT"
+          fi
       - name: Build package and checksums
         run: |
           python3 scripts/package_skill.py
@@ -84,6 +96,8 @@ jobs:
             - refreshed `SHA256SUMS`
 
             ${{ steps.curation_report.outputs.body }}
+
+            ${{ steps.new_files.outputs.body }}
 
             **Review required — this PR does not auto-merge.** Reference edits are
             model-proposed from the upstream diff and are not authoritative. Read

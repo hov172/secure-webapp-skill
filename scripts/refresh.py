@@ -148,19 +148,19 @@ def find_moved_path(tree_paths: list[str], old_path: str, tracked: set[str]) -> 
     return found[0] if len(found) == 1 else None
 
 
-_RAW_URL = re.compile(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/$")
+_RAW_URL = re.compile(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/(.*)$")
 
 
 def fetch_tree(base_url: str) -> list[str] | None:
-    """List every file path in the upstream branch (one GitHub API call).
+    """List every file under base_url's path in the upstream branch (one GitHub API call).
 
-    Returns None when the source isn't a GitHub raw URL, the API fails, or the
+    Paths are relative to base_url, like the manifest's file names. Returns None when the source isn't a GitHub raw URL, the API fails, or the
     listing was truncated — in all of which case healing is skipped, not guessed.
     """
     m = _RAW_URL.match(base_url)
     if not m:
         return None
-    owner, repo, branch = m.groups()
+    owner, repo, branch, prefix = m.groups()
     url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"
     headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
     if os.environ.get("GITHUB_TOKEN"):
@@ -172,7 +172,31 @@ def fetch_tree(base_url: str) -> list[str] | None:
         return None
     if data.get("truncated"):
         return None
-    return [e["path"] for e in data.get("tree", []) if e.get("type") == "blob"]
+    return [
+        e["path"][len(prefix):]
+        for e in data.get("tree", [])
+        if e.get("type") == "blob" and e["path"].startswith(prefix)
+    ]
+
+
+def find_new_files(
+    tree: list[str], tracked: set[str], watch: list[str], known: list[str] | None
+) -> tuple[list[str], list[str]]:
+    """Untracked Markdown files upstream under `watch`, and which of them are new.
+
+    Returns (all untracked candidates, those not in `known`). With no baseline
+    (`known is None`) nothing is reported as new: the first run only records
+    what already existed, so the report doesn't open with the whole repo.
+    """
+    candidates = sorted(
+        p for p in tree
+        if p.endswith(".md") and p.rsplit("/", 1)[-1] != "README.md"
+        and p not in tracked and any(p.startswith(w) for w in watch)
+    )
+    if known is None:
+        return candidates, []
+    seen = set(known)
+    return candidates, [p for p in candidates if p not in seen]
 
 
 def persist_renames(renames: list[tuple[str, str, str]]) -> None:
@@ -224,6 +248,7 @@ def content_fingerprint(state: dict) -> dict:
     """
     return {
         "fetch_errors": sorted(state.get("fetch_errors") or []),
+        "known_upstream": state.get("known_upstream") or {},
         "sources": {
             name: {filename: meta.get("sha256") for filename, meta in (info.get("files") or {}).items()}
             for name, info in (state.get("sources") or {}).items()
@@ -272,6 +297,9 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
     results: dict[str, dict] = {}
     network_errors: list[str] = []
     renames: list[tuple[str, str, str]] = []  # (source, old path, new path)
+    prev_known = state.get("known_upstream")  # None until the first baseline run
+    known_upstream: dict[str, list[str]] = {}
+    new_upstream: dict[str, list[str]] = {}
     # Sources that came back with nothing usable at all — the only fatal case.
     dead_sources: list[str] = []
 
@@ -360,6 +388,24 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
             per_file_results.append({"filename": filename, "summary": summary})
             log(f"   ✓ {filename} — {summary}", quiet=quiet)
 
+        # Report upstream files in the watched directories that the manifest
+        # doesn't track yet. Reuses the tree fetched for rename lookup if any.
+        if not dry_run and not offline:
+            if not tree_loaded:
+                tree, tree_loaded = fetch_tree(base_url), True
+            old_known = (prev_known or {}).get(source_name) if prev_known is not None else None
+            if tree is None:
+                if old_known is not None:  # API unavailable: keep the baseline as-is
+                    known_upstream[source_name] = old_known
+            else:
+                candidates, fresh = find_new_files(
+                    tree, set(files), source_def.get("watch", [""]), old_known
+                )
+                known_upstream[source_name] = candidates
+                if fresh:
+                    new_upstream[source_name] = fresh
+                    log(f"   🆕 {len(fresh)} new upstream file(s) not tracked", quiet=quiet)
+
         # Drop cached files the manifest no longer tracks, so a rename upstream
         # doesn't leave a stale copy behind pretending to be current.
         if not dry_run and not offline:
@@ -399,6 +445,7 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
         # Persisted so check_skill.py can report unresolved manifest rot without
         # re-hitting the network.
         new_state["fetch_errors"] = network_errors
+        new_state["known_upstream"] = known_upstream
 
         # Only rewrite the bookkeeping files when something actually moved.
         # `last_run` is a timestamp, so writing it unconditionally made every
@@ -417,7 +464,7 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
             )
             return 0
 
-        write_changes_md(results, network_errors, prev_run=state.get("last_run"))
+        write_changes_md(results, network_errors, new_upstream, prev_run=state.get("last_run"))
         save_state(new_state)
         log(f"\n📝 Wrote {CHANGES_PATH.relative_to(REPO_ROOT)} ({reason})", quiet=quiet)
         log(f"💾 Updated {STATE_PATH.relative_to(REPO_ROOT)}", quiet=quiet)
@@ -451,7 +498,12 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
     return 0
 
 
-def write_changes_md(results: dict, network_errors: list[str], prev_run: str | None) -> None:
+def write_changes_md(
+    results: dict,
+    network_errors: list[str],
+    new_upstream: dict[str, list[str]],
+    prev_run: str | None,
+) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines: list[str] = []
     lines.append(f"# Upstream Source Changes")
@@ -478,6 +530,17 @@ def write_changes_md(results: dict, network_errors: list[str], prev_run: str | N
         lines.append("")
         for err in network_errors:
             lines.append(f"- `{err}`")
+        lines.append("")
+
+    if new_upstream:
+        lines.append("## New upstream files (not tracked)")
+        lines.append("")
+        lines.append("Appeared upstream in a watched directory since the last baseline. To track one,")
+        lines.append("add it to that source's `files` in `scripts/manifest.json`; to ignore it, do nothing.")
+        lines.append("")
+        for source_name, paths in new_upstream.items():
+            for path in paths:
+                lines.append(f"- `{source_name}`: `{path}`")
         lines.append("")
 
     lines.append("## Changes by source")

@@ -23,12 +23,13 @@ class FindMoved(unittest.TestCase):
 
 
 class HealEndToEnd(unittest.TestCase):
-    def run_refresh(self, tree):
-        tmp = Path(tempfile.mkdtemp())
-        (tmp / "scripts").mkdir()
-        manifest = {"sources": {"wstg": {"base_url": BASE, "files": ["README.md", OLD]}}}
-        (tmp / "scripts/manifest.json").write_text(json.dumps(manifest, indent=2))
-        (tmp / "scripts/reference_map.json").write_text(json.dumps({"r.md": [f"wstg/{OLD}"]}, indent=2))
+    def run_refresh(self, tree, tmp=None):
+        if tmp is None:
+            tmp = Path(tempfile.mkdtemp())
+            (tmp / "scripts").mkdir()
+            manifest = {"sources": {"wstg": {"base_url": BASE, "files": ["README.md", OLD]}}}
+            (tmp / "scripts/manifest.json").write_text(json.dumps(manifest, indent=2))
+            (tmp / "scripts/reference_map.json").write_text(json.dumps({"r.md": [f"wstg/{OLD}"]}, indent=2))
 
         def fake_fetch(url, **_):
             if url == BASE + OLD:
@@ -66,6 +67,41 @@ class HealEndToEnd(unittest.TestCase):
         code, tmp = self.run_refresh([NEW, "other/00-Overview.md"])
         self.assertEqual(code, 1)  # --strict: unchanged behavior, issue still gets opened
         self.assertIn(OLD, (tmp / "scripts/manifest.json").read_text())
+
+
+class FindNew(unittest.TestCase):
+    TREE = ["a/One.md", "a/Two.md", "a/README.md", "b/Other.md", "a/img.png"]
+
+    def test_first_run_records_baseline_without_reporting(self):
+        cands, new = refresh.find_new_files(self.TREE, set(), ["a/"], None)
+        self.assertEqual((cands, new), (["a/One.md", "a/Two.md"], []))
+
+    def test_only_unseen_untracked_watched_markdown_is_new(self):
+        cands, new = refresh.find_new_files(self.TREE, {"a/One.md"}, ["a/"], ["a/Two.md"])
+        self.assertEqual((cands, new), (["a/Two.md"], []))
+        _, new = refresh.find_new_files(self.TREE + ["a/Three.md"], {"a/One.md"}, ["a/"], ["a/Two.md"])
+        self.assertEqual(new, ["a/Three.md"])
+
+
+class NewFilesReport(HealEndToEnd):
+    def test_baseline_is_silent_then_new_file_is_reported_once(self):
+        tree = ["README.md", NEW, "document/16-API/01-Old.md"]
+        code, tmp = self.run_refresh(tree)  # first run: baseline only
+        self.assertEqual(code, 0)
+        self.assertNotIn("New upstream files", (tmp / "_sources/CHANGES.md").read_text())
+
+        code, _ = self.run_refresh(tree + ["document/16-API/02-Added.md"], tmp)
+        changes = (tmp / "_sources/CHANGES.md").read_text()
+        self.assertIn("New upstream files", changes)
+        self.assertIn("02-Added.md", changes)
+        self.assertNotIn("01-Old.md", changes)
+
+        state = json.loads((tmp / "_sources/_state.json").read_text())
+        self.assertIn("document/16-API/02-Added.md", state["known_upstream"]["wstg"])  # won't re-report
+        _, new = refresh.find_new_files(
+            tree + ["document/16-API/02-Added.md"], {"README.md", NEW}, [""], state["known_upstream"]["wstg"]
+        )
+        self.assertEqual(new, [])
 
 
 if __name__ == "__main__":
