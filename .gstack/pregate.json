@@ -1,0 +1,8 @@
+{
+  "$schema": "https://github.com/garrytan/gstack/blob/main/docs/pregate.md#pregate-v1",
+  "runner": "python3 -B {files}",
+  "dependencies": {
+    "SHA256SUMS": ["tests/test_release_artifacts.py"],
+    "secure-webapp.skill": ["tests/test_release_artifacts.py"]
+  }
+}
