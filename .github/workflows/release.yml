@@ -24,12 +24,22 @@ jobs:
           python3 scripts/package_skill.py
           python3 scripts/release_checksums.py
           python3 scripts/check_skill.py
+      - name: Extract release notes from CHANGELOG.md
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## $version" '$0 == v {f=1; next} /^## /{f=0} f' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "See [CHANGELOG.md](CHANGELOG.md)." > release-notes.md
+            echo "::warning::No CHANGELOG.md entry for $version"
+          fi
       - name: Upload release artifacts
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         env:
           FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
         with:
+          body_path: release-notes.md
           files: |
             secure-webapp.skill
             SHA256SUMS
