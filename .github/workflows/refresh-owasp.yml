@@ -19,6 +19,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Refresh upstream OWASP material
+        # The token only raises the GitHub API rate limit for rename lookup.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 scripts/refresh.py
       - name: Detect unresolved fetch errors
         id: fetch_errors
