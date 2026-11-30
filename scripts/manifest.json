@@ -119,9 +119,9 @@
       "_note": "Selected WSTG files are used for audit/checklist maintenance, not runtime penetration-testing behavior.",
       "files": [
         "README.md",
-        "document/4-Web_Application_Security_Testing/12-API_Testing/00-API_Testing_Overview.md",
-        "document/4-Web_Application_Security_Testing/04-Authentication/11-Multi-Factor_Authentication.md",
-        "document/4-Web_Application_Security_Testing/07-Injection/01-Reflected_Cross_Site_Scripting.md"
+        "document/16-API_Testing/00-API_Testing_Overview.md",
+        "document/08-Authentication/10-Multi-Factor_Authentication.md",
+        "document/11-Injection/01-Reflected_Cross_Site_Scripting.md"
       ]
     }
   }
