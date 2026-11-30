@@ -124,7 +124,7 @@ What goes wrong:
 - **Skipping PKCE** — required for public clients, recommended for all clients.
 - **Trusting unvalidated redirects.** The provider must only redirect to an exact-match registered URL. If your app accepts arbitrary `redirect_uri`s in the OAuth flow, an attacker can hijack codes.
 - **Exposing client secrets in browser code.** If your app is a SPA, you don't have a client secret — use PKCE only.
-- **Mix-up attacks.** If the client talks to more than one authorization server, a malicious one can trick it into sending a code or token to the wrong place. Use a mix-up defense, for example requiring and validating `iss` in the authorization and token responses. Reject server metadata whose issuer doesn't exactly match the pre-configured one.
+- **Mix-up attacks.** If the client talks to more than one authorization server, a malicious one can trick it into sending a code or token to the wrong place. Use a mix-up defense: RFC 9207 has the client reject an authorization response whose `iss` doesn't match the expected issuer (and one missing `iss` when that server is known to send it). Also reject server metadata whose issuer doesn't match the issuer URL it was retrieved from.
 - **Values not bound to the browser session.** `state`, `nonce` and `code_verifier` must be unguessable, per-transaction, and tied to the user-agent session that started the flow. Otherwise a code or ID token from someone else's flow is accepted.
 - **Tokens reaching the browser.** Give tokens only to components that need them. With a backend-for-frontend, access and refresh tokens stay on the backend and the SPA holds only a session cookie.
 - **Requesting broad scopes.** Ask only for the scopes you need.
@@ -135,7 +135,7 @@ When using "Sign in with X" via OIDC:
 
 - Fetch the provider's JWKS (signing keys) over HTTPS, cache, and refresh per the cache headers.
 - Verify the ID token's signature, `iss`, `aud` (must be your client ID), `exp`, `nonce` (should match a value you sent), and `sub` (the stable user identifier — use this, not email, as the foreign key).
-- **Back-channel logout:** a forged logout token is a forced-logout DoS. Require `typ` of `logout+jwt`, the event claim with the correct back-channel logout member name, and **no** `nonce` (that would make it an ID token). Prefer a short expiry (about 2 minutes).
+- **Back-channel logout:** a forged logout token is a forced-logout DoS. Require the `events` claim with the member `http://schemas.openid.net/event/backchannel-logout`, `iss`, `aud`, `iat`, `exp` and `jti`, a `sub` or `sid`, and **no** `nonce` (a `nonce` makes it usable as an ID token; the spec says it MUST NOT be present). Prefer an explicit `typ` of `logout+jwt` (the spec RECOMMENDS it, and requiring it can break existing deployments). OPs are encouraged to issue logout tokens that expire within about 2 minutes.
 - The `email` claim is informational. Some providers don't verify email ownership. Check `email_verified` if you rely on it.
 - The user's `sub` from a given provider is stable and unique within that provider — but a user can have accounts at multiple providers. Plan for "this user signed in with Google, then later wants to also link GitHub."
 
@@ -143,9 +143,9 @@ When using "Sign in with X" via OIDC:
 
 A much taller order. Read the OAuth 2.1 BCP (RFC 9700). Use a vetted server library (Hydra, Keycloak, Auth0, Authentik, doorkeeper). Things you must get right:
 
-- Exact-match `redirect_uri` validation on every request.
+- Exact-match `redirect_uri` validation on every request (RFC 9700 allows only a variable port for localhost redirects in native apps).
 - Authorization codes are single-use, expire in 10 minutes, bound to the client and `code_verifier`.
-- Mitigate refresh-token replay for public clients, preferably with sender-constrained refresh tokens (DPoP or mTLS). Rotation on every use is acceptable at ASVS L1/L2; if you rotate, invalidate the used token and revoke every refresh token for that authorization when a used one is replayed (stolen-token detection).
+- Public-client refresh tokens must be sender-constrained or rotated on every use (RFC 9700 §2.2.2); ASVS prefers sender-constraining (DPoP or mTLS) and accepts rotation at L1/L2. If you rotate, invalidate the used token and revoke every refresh token for that authorization when a used one is replayed (stolen-token detection).
 - Refresh tokens have an **absolute** expiry, even if you slide the expiry on use, and users can revoke refresh tokens and reference access tokens from the authorization server UI.
 - **Unauthenticated dynamic client registration** lets anyone register a malicious client. Validate registered URIs and metadata, get user consent, and warn the user before authorizing an untrusted client.
 - Allow each client only the grants and `response_mode` values it needs; `code` always with PAR at higher assurance. Never enable `token` (implicit) or `password` grants.
@@ -154,7 +154,7 @@ A much taller order. Read the OAuth 2.1 BCP (RFC 9700). Use a vetted server libr
 - Consent screens that clearly show what's being requested and to whom.
 - OP-side logout: require user confirmation or validate `id_token_hint` on RP-initiated logout requests, or anyone can log users out.
 
-**Device Authorization Grant (RFC 8628) and other cross-device flows** are phishable: an attacker starts the flow on their own machine and tricks the victim into entering the code on the genuine sign-in page. Enable the grant only for clients that are truly input-constrained, make user codes short-lived, high-entropy and rate-limited, make the verification page say the user is authorizing a *device* (show client/device details and ask for confirmation), issue narrow-scope short-lived tokens including refresh tokens (RFC 10027), and establish device proximity where possible (IP/geolocation alone doesn't prove it).
+**Device Authorization Grant (RFC 8628) and other cross-device flows** are phishable: an attacker starts the flow on their own machine and tricks the victim into entering the code on the genuine sign-in page. Enable the grant only for clients that are truly input-constrained, make user codes short-lived, high-entropy and rate-limited, make the verification page say the user is authorizing a *device* (show client/device details and ask for confirmation), establish device proximity where possible (RFC 10027 §6.1.1; IP/geolocation alone doesn't prove it), and consider limited scopes and short-lived access and refresh tokens (RFC 10027 §6.1.9 and §6.1.10). Those two only reduce impact: once an attacker holds a refresh token they keep minting access tokens.
 
 ## Resource server: validating tokens on incoming requests
 
