@@ -106,7 +106,7 @@ For anything beyond a hobby project, support MFA. Order of preference:
 
 When implementing TOTP: store the shared secret encrypted at rest, generate via QR code, allow a small time window (±1 step) for clock drift, and lock the account after several failed codes.
 
-TOTP specifics: the server must keep the seed (it can't be hashed), so encrypt it with an HSM/KMS-held key, decrypt only to verify, and never return it after enrollment. Accept the current step and at most one previous; track drift per token instead of widening the window. Reject any code already accepted for that user (store the last accepted time step, update atomically). If a seed may have leaked, force re-enrollment; a password change doesn't invalidate it.
+TOTP specifics: the server must keep the seed (it can't be hashed), so encrypt it with an HSM/KMS-held key, decrypt only to verify, and never return it after enrollment. Accept the current step and at most one previous for network delay (RFC 6238 §5.2 recommends at most one step); record clock drift per token within a fixed limit (§6) instead of widening the window for everyone. Reject any code already accepted for that user (store the last accepted time step, update atomically). If a seed may have leaked, force re-enrollment; a password change doesn't invalidate it.
 
 Passkey (WebAuthn) relying-party pitfalls:
 
@@ -202,10 +202,10 @@ This is sometimes called "step-up" authentication. The session should track when
 If you consume SAML assertions (Web Browser SSO), the SP must validate every step; skipped checks are how forged logins happen.
 
 - **Signature wrapping (XSW):** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath unless a hardened schema is used for validation.
-- **Reject unsigned.** Require the Assertion or entire Response to be signed, by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document. Reject SHA-1 signature/digest algorithms.
+- **Reject unsigned.** Require the Assertion (or the entire Response) to be signed (the Web Browser SSO profile requires signed assertions over HTTP POST), by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document. Reject SHA-1 signature/digest algorithms.
 - **Schema-validate first**, using local trusted schema copies; never auto-download schemas.
-- **Bindings checks:** `Destination` on the Response must exactly match your ACS URL (missing is a reject); `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. A missing `InResponseTo` was one of the gaps that left Google's SSO vulnerable.
-- **Replay:** keep short lifetimes and implement replay detection at the response or assertion level (for example an ID cache until expiry) and prefer `OneTimeUse`.
+- **Bindings checks:** `Destination`, if present, must match the URL where you received the message (SAML Core), and the POST binding requires it on signed messages, so reject a signed Response without it; `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. A missing `InResponseTo` was one of the gaps that left Google's SSO vulnerable.
+- **Replay:** the SP MUST keep the set of used assertion IDs until the assertion's `NotOnOrAfter` and reject repeats (SAML Profiles §4.1.4.5). Keep lifetimes short, and honor `OneTimeUse` when present.
 - **IdP-initiated SSO** has no login-CSRF protection because the SP never issued a request. Prefer SP-initiated only; if you must allow it, do replay detection and allowlist `RelayState` URLs (open redirect).
 
 ## Authentication flow checklist
@@ -226,7 +226,7 @@ When building or reviewing a login flow:
 - [ ] No password complexity rules beyond a sane minimum length and breach-list check
 - [ ] TOTP seeds encrypted at rest; accepted codes are single-use and the window is the current step plus at most one previous
 - [ ] Passkeys: narrow RP ID, single-use challenges, origin/rpIdHash/UV verified, and recovery no weaker than the passkey
-- [ ] SAML: signature covers the element you consume; Audience, Recipient, `InResponseTo`, validity window checked; replay detection at response or assertion level
+- [ ] SAML: signature covers the element you consume; Audience, Recipient, `InResponseTo`, validity window checked; used assertion IDs kept until `NotOnOrAfter`
 
 ## When using an auth provider (Clerk/Auth0/Supabase/etc.)
 

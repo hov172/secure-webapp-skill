@@ -3,6 +3,28 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.28
+
+### Fixed
+
+- **References**: the TOTP, SAML and OAuth guidance was checked against the
+  primary specifications (RFC 6238, 8628, 9207, 9700, 10027, OpenID Connect
+  Back-Channel Logout 1.0, SAML 2.0 Core and Profiles), not only OWASP's
+  summaries. Corrections:
+  - SAML replay: the SP MUST keep used assertion IDs until `NotOnOrAfter`
+    (Profiles 4.1.4.5). An earlier edit had softened this; restored.
+  - SAML `Destination` is optional in Core and must match if present; "missing
+    is a reject" is OWASP's stricter stance, now labeled as such.
+  - Back-channel logout: `typ` of `logout+jwt` is RECOMMENDED, not required;
+    `nonce` MUST NOT be present; the 2-minute expiry is an OP recommendation.
+  - Mix-up: RFC 9207 has the client check `iss` in the authorization response;
+    the metadata-issuer check is a separate rule.
+  - Refresh tokens: RFC 9700 requires public-client refresh tokens to be
+    sender-constrained or rotated.
+  - TOTP: window and drift wording aligned with RFC 6238 sections 5.2 and 6.
+  - Cross-device flows: limited scopes and short-lived tokens are MAY-level
+    impact reducers (RFC 10027), not prevention.
+
 ## 1.4.27
 
 ### Fixed
