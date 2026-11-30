@@ -3,6 +3,15 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.24
+
+### Changed
+
+- **References**: each 1.4.23 addition now has a matching line in the quick
+  checklist of its reference (tokens and OAuth, auth, input, frontend, APIs,
+  authorization, AI, supply chain, secure coding, crypto). No new guidance
+  (PR #55).
+
 ## 1.4.23
 
 ### Added
