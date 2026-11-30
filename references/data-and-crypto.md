@@ -153,6 +153,8 @@ Configure TLS:
 
 - **TLS 1.2 minimum**, TLS 1.3 preferred.
 - **Disable old protocols** (SSL 3.0, TLS 1.0, TLS 1.1) at the edge.
+- **Leave TLS 1.3 early data (0-RTT) off** unless you need the latency: it is replayable across connections. If enabled, make sure safe methods (`GET`) have no side effects, reject unsafe early-data requests with `425 Too Early`, and have any TLS-terminating proxy add `Early-Data: 1`. It doesn't replace idempotency keys.
+- **Post-quantum:** hybrid `X25519MLKEM768` needs OpenSSL 3.5+; on older versions NGINX/Apache fail to start on the name and `openssl.cnf` silently ignores it.
 - **Strong cipher suites** — most modern frameworks/load balancers/WAFs have a "modern" preset that does the right thing.
 - **HSTS** at the application layer (see `frontend-and-headers.md`).
 - **Don't disable cert verification** in clients. `verify=False` (Python requests), `rejectUnauthorized: false` (Node), `--insecure` (curl) — common in dev, dangerous in prod.

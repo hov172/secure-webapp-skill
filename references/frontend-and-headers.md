@@ -105,6 +105,8 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Even without those features, COOP defends against some cross-window attacks.
 
+**Nginx `add_header` pitfalls:** directives are inherited only if the current level defines none, so one `add_header` in a `location` silently drops every header set above it. When proxying an app that already sends security headers, `add_header` doesn't replace them and you get duplicates with possibly conflicting values; set each header in one layer, or use `proxy_hide_header` first.
+
 ### Cache-Control on sensitive responses
 
 API responses with user data should not be cached by intermediate proxies or browsers:
@@ -226,6 +228,7 @@ if (origin && ALLOWED.has(origin)) {
 }
 ```
 
+- **`Access-Control-Allow-Credentials: true` only with an exact allowlisted origin.** Never pair it with `*`, never allow the `null` origin, and send `Vary: Origin` whenever the allowed origin depends on the request.
 - **Public read-only APIs** can use `Access-Control-Allow-Origin: *` only if no credentials are involved and the data is genuinely public.
 
 ### The preflight (`OPTIONS`) request
