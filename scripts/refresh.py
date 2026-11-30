@@ -44,6 +44,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -55,6 +56,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = REPO_ROOT / "scripts"
 SOURCES_DIR = REPO_ROOT / "_sources"
 MANIFEST_PATH = SCRIPTS_DIR / "manifest.json"
+REFERENCE_MAP_PATH = SCRIPTS_DIR / "reference_map.json"
 STATE_PATH = SOURCES_DIR / "_state.json"
 CHANGES_PATH = SOURCES_DIR / "CHANGES.md"
 
@@ -102,6 +104,10 @@ def save_state(state: dict) -> None:
     STATE_PATH.write_text(json.dumps(state, indent=2, sort_keys=True), encoding="utf-8")
 
 
+class NotFoundError(RuntimeError):
+    """The upstream file is gone (HTTP 404) — usually a rename, never transient."""
+
+
 def fetch_url(url: str, *, timeout: int = TIMEOUT_SECONDS) -> str:
     """Fetch a URL with retries. Returns text content."""
     last_err: Exception | None = None
@@ -115,11 +121,75 @@ def fetch_url(url: str, *, timeout: int = TIMEOUT_SECONDS) -> str:
                     )
                 charset = resp.headers.get_content_charset() or "utf-8"
                 return resp.read().decode(charset, errors="replace")
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as e:
+        except urllib.error.HTTPError as e:
+            if e.code == 404:  # retrying a 404 only delays the rename check
+                raise NotFoundError(f"failed to fetch {url}: HTTP Error 404: Not Found") from e
+            last_err = e
+            if attempt < RETRY_ATTEMPTS:
+                time.sleep(RETRY_BACKOFF_SECONDS * attempt)
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
             last_err = e
             if attempt < RETRY_ATTEMPTS:
                 time.sleep(RETRY_BACKOFF_SECONDS * attempt)
     raise RuntimeError(f"failed to fetch {url} after {RETRY_ATTEMPTS} attempts: {last_err}")
+
+
+def find_moved_path(tree_paths: list[str], old_path: str, tracked: set[str]) -> str | None:
+    """Return the new path of a file renamed upstream, or None if not certain.
+
+    Matches on basename and only accepts exactly one untracked candidate:
+    guessing between several files would silently track the wrong document.
+    """
+    name = old_path.rsplit("/", 1)[-1]
+    found = [
+        p for p in tree_paths
+        if p != old_path and p.rsplit("/", 1)[-1] == name and p not in tracked
+    ]
+    return found[0] if len(found) == 1 else None
+
+
+_RAW_URL = re.compile(r"^https://raw\.githubusercontent\.com/([^/]+)/([^/]+)/([^/]+)/$")
+
+
+def fetch_tree(base_url: str) -> list[str] | None:
+    """List every file path in the upstream branch (one GitHub API call).
+
+    Returns None when the source isn't a GitHub raw URL, the API fails, or the
+    listing was truncated — in all of which case healing is skipped, not guessed.
+    """
+    m = _RAW_URL.match(base_url)
+    if not m:
+        return None
+    owner, repo, branch = m.groups()
+    url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}?recursive=1"
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
+    if os.environ.get("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=TIMEOUT_SECONDS) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+    if data.get("truncated"):
+        return None
+    return [e["path"] for e in data.get("tree", []) if e.get("type") == "blob"]
+
+
+def persist_renames(renames: list[tuple[str, str, str]]) -> None:
+    """Rewrite old->new paths in manifest.json and reference_map.json in place.
+
+    Text replacement of the quoted path keeps the diff to exactly the renamed lines.
+    """
+    for target, template in ((MANIFEST_PATH, "{path}"), (REFERENCE_MAP_PATH, "{source}/{path}")):
+        if not target.exists():
+            continue
+        text = target.read_text(encoding="utf-8")
+        for source, old, new in renames:
+            text = text.replace(
+                '"' + template.format(source=source, path=old) + '"',
+                '"' + template.format(source=source, path=new) + '"',
+            )
+        target.write_text(text, encoding="utf-8")
 
 
 def diff_summary(old: str | None, new: str) -> str:
@@ -201,6 +271,7 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
     # Per-source results, used to render CHANGES.md
     results: dict[str, dict] = {}
     network_errors: list[str] = []
+    renames: list[tuple[str, str, str]] = []  # (source, old path, new path)
     # Sources that came back with nothing usable at all — the only fatal case.
     dead_sources: list[str] = []
 
@@ -210,7 +281,9 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
         label = source_def.get("label", source_name)
         base_url = source_def["base_url"]
         repository_url = source_def.get("repository_url")
-        files = source_def.get("files", [])
+        files = list(source_def.get("files", []))
+        tree: list[str] | None = None  # fetched lazily, once per source, only on a 404
+        tree_loaded = False
         log(f"\n📥 {label}", quiet=quiet)
         log(f"   {base_url}", quiet=quiet)
         log(f"   {len(files)} files", quiet=quiet)
@@ -222,7 +295,7 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
         new_files: dict[str, dict] = {}
         per_file_results: list[dict] = []
 
-        for filename in files:
+        for idx, filename in enumerate(list(files)):
             url = base_url + filename
             local_path = source_dir / filename
             old_text: str | None = None
@@ -244,8 +317,24 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
                     per_file_results.append({"filename": filename, "summary": "cached only"})
                 continue
 
+            moved_from: str | None = None
             try:
-                new_text = fetch_url(url)
+                try:
+                    new_text = fetch_url(url)
+                except NotFoundError:
+                    if not tree_loaded:
+                        tree, tree_loaded = fetch_tree(base_url), True
+                    new_path = find_moved_path(tree, filename, set(files)) if tree else None
+                    if new_path is None:
+                        raise
+                    new_text = fetch_url(base_url + new_path)
+                    moved_from, filename = filename, new_path
+                    files[idx] = new_path
+                    renames.append((source_name, moved_from, new_path))
+                    local_path = source_dir / filename
+                    if old_text is None and (source_dir / moved_from).exists():
+                        old_text = (source_dir / moved_from).read_text(encoding="utf-8")
+                    log(f"   🔀 {moved_from} moved upstream -> {new_path}", quiet=quiet)
             except Exception as e:
                 msg = f"⚠️  {filename}: {e}"
                 log(f"   {msg}", quiet=quiet)
@@ -261,11 +350,13 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
             local_path.write_text(new_text, encoding="utf-8")
             new_files[filename] = {"sha256": new_hash}
 
-            old_hash = prev_files.get(filename, {}).get("sha256")
-            if old_hash == new_hash:
+            old_hash = prev_files.get(moved_from or filename, {}).get("sha256")
+            if old_hash == new_hash and not moved_from:
                 summary = "unchanged"
             else:
                 summary = diff_summary(old_text, new_text)
+            if moved_from:
+                summary = f"moved from {moved_from}; {summary}"
             per_file_results.append({"filename": filename, "summary": summary})
             log(f"   ✓ {filename} — {summary}", quiet=quiet)
 
@@ -294,6 +385,14 @@ def refresh(*, quiet: bool, dry_run: bool, offline: bool, strict: bool) -> int:
             "repository_url": repository_url,
             "files": per_file_results,
         }
+
+    # Files that moved upstream were re-fetched from their new path above; make
+    # the manifest agree so the next run (and check_skill.py) see the new paths.
+    if renames and not dry_run and not offline:
+        persist_renames(renames)
+        for source, old, new in renames:
+            print(f"🔀 manifest updated: {source}/{old} -> {new}", flush=True)
+            annotate_ci("warning", f"refresh.py: {source}/{old} moved upstream to {new}; manifest updated.")
 
     # Write CHANGES.md
     if not dry_run:
