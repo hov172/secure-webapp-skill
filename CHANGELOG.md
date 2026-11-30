@@ -3,6 +3,16 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.29
+
+### Fixed
+
+- **References** (`auth-and-sessions.md`): the SAML section now says which checks
+  are requirements in the OASIS spec (marked *(spec)*) and which are OWASP best
+  practice (signature-wrapping selection, `KeyInfo`, SHA-1, schema validation,
+  IdP-initiated SSO). The `Destination` rule is cited to SAML Bindings, which
+  requires it on signed HTTP-POST and HTTP-Redirect messages.
+
 ## 1.4.28
 
 ### Fixed

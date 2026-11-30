@@ -199,14 +199,14 @@ This is sometimes called "step-up" authentication. The session should track when
 
 ## SAML SSO (service provider side)
 
-If you consume SAML assertions (Web Browser SSO), the SP must validate every step; skipped checks are how forged logins happen.
+If you consume SAML assertions (Web Browser SSO), the SP must validate every step; skipped checks are how forged logins happen. Checks marked *(spec)* are requirements in the OASIS SAML 2.0 Core or Profiles; the rest are OWASP best practice that the OASIS text doesn't spell out.
 
-- **Signature wrapping (XSW):** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath unless a hardened schema is used for validation.
-- **Reject unsigned.** Require the Assertion (or the entire Response) to be signed (the Web Browser SSO profile requires signed assertions over HTTP POST), by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document. Reject SHA-1 signature/digest algorithms.
-- **Schema-validate first**, using local trusted schema copies; never auto-download schemas.
-- **Bindings checks:** `Destination`, if present, must match the URL where you received the message (SAML Core), and the POST binding requires it on signed messages, so reject a signed Response without it; `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. A missing `InResponseTo` was one of the gaps that left Google's SSO vulnerable.
-- **Replay:** the SP MUST keep the set of used assertion IDs until the assertion's `NotOnOrAfter` and reject repeats (SAML Profiles §4.1.4.5). Keep lifetimes short, and honor `OneTimeUse` when present.
-- **IdP-initiated SSO** has no login-CSRF protection because the SP never issued a request. Prefer SP-initiated only; if you must allow it, do replay detection and allowlist `RelayState` URLs (open redirect).
+- **Signature wrapping (XSW), OWASP best practice:** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath unless a hardened schema is used for validation.
+- **Reject unsigned** *(spec: assertions must be signed over HTTP POST)*. Require the Assertion (or the entire Response) to be signed, by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document and reject SHA-1 signature/digest algorithms (both OWASP best practice).
+- **Schema-validate first** (OWASP best practice), using local trusted schema copies; never auto-download schemas.
+- **Bindings checks** *(spec)*: `Destination`, if present, must match the URL where you received the message (SAML Core), and the HTTP-POST and HTTP-Redirect bindings require it on signed messages (SAML Bindings), so reject a signed Response without it; `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. A missing `InResponseTo` was one of the gaps that left Google's SSO vulnerable.
+- **Replay** *(spec)*: the SP MUST keep the set of used assertion IDs until the assertion's `NotOnOrAfter` and reject repeats (SAML Profiles §4.1.4.5). Keep lifetimes short, and honor `OneTimeUse` when present.
+- **IdP-initiated SSO** (OWASP best practice) has no login-CSRF protection because the SP never issued a request. Prefer SP-initiated only; if you must allow it, do replay detection and allowlist `RelayState` URLs (open redirect).
 
 ## Authentication flow checklist
 
