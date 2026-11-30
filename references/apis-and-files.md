@@ -255,6 +255,8 @@ REST endpoints:
 - [ ] Mass assignment prevented (explicit field allowlist)
 - [ ] Errors are generic in production; debug mode is off
 - [ ] Response bodies project only public fields
+- [ ] Unsupported methods rejected; intermediary headers cannot be overridden by clients
+- [ ] Ingress timeouts and minimum rates set; no input-driven allocation or unbounded iteration
 
 GraphQL:
 - [ ] Authorization on every resolver, not just entry
@@ -267,6 +269,12 @@ WebSocket:
 - [ ] Re-authz on each action
 - [ ] Origin validated
 - [ ] Message rate-limited
+- [ ] `wss://` only; dedicated token obtained through the authenticated HTTPS session
+
+Webhooks (receiver):
+- [ ] HMAC over the raw body, constant-time compare, timestamp tolerance
+- [ ] Event IDs cached for replay and idempotency; fast `2xx` after durable queueing
+- [ ] Payload not trusted: re-fetch the resource from the publisher's API
 
 File uploads:
 - [ ] Size and count caps at multiple layers

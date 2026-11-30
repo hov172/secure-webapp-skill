@@ -192,3 +192,8 @@ OAuth:
 - [ ] Exact-match `redirect_uri`
 - [ ] ID token signature, claims, and `nonce` validated
 - [ ] Use a vetted library; do not implement the protocol from scratch
+- [ ] Token type checked before use (ID token never authorizes API calls; access token never proves login)
+- [ ] `iss` validated per authorization server when more than one is trusted (mix-up defense)
+- [ ] Tokens sent only to components that need them (BFF keeps access/refresh tokens off the browser)
+- [ ] Refresh tokens have an absolute expiry and can be revoked; sender-constrained (DPoP/mTLS) for public clients and high-risk APIs
+- [ ] Resource server identifies users by `iss` + `sub`, not email, and checks `acr`/`auth_time` when auth strength matters

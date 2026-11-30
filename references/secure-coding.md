@@ -202,6 +202,8 @@ Defensive coding:
 - [ ] No `pickle`/`yaml.load`/Java ObjectInputStream on untrusted data
 - [ ] No `eval`/`new Function` on user content
 - [ ] Path traversal defenses on any user-influenced filesystem operation
+- [ ] Dangerous functions and risky components inventoried and isolated; check-and-act is atomic
+- [ ] Server-side document/media rendering runs in a throwaway sandbox with egress denied and remote fetching disabled
 
 Service-to-service:
 - [ ] Authenticated, encrypted (mTLS or equivalent)

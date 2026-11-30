@@ -224,6 +224,9 @@ When building or reviewing a login flow:
 - [ ] Sensitive actions require recent re-authentication
 - [ ] Notification email sent on password change, new device login, MFA changes
 - [ ] No password complexity rules beyond a sane minimum length and breach-list check
+- [ ] TOTP seeds encrypted at rest; accepted codes are single-use and the window is current step ± 1
+- [ ] Passkeys: narrow RP ID, single-use challenges, origin/rpIdHash/UV verified, and recovery no weaker than the passkey
+- [ ] SAML: signature covers the element you consume; Audience, Recipient, `InResponseTo`, validity window checked; assertion IDs cached against replay
 
 ## When using an auth provider (Clerk/Auth0/Supabase/etc.)
 

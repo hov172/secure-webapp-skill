@@ -158,3 +158,5 @@ Generated code is untrusted contribution, reviewed at the same bar as a first-ti
 - [ ] Every prompt, tool call, and result logged with actor and provenance — with PII/secrets redacted
 - [ ] Third-party MCP/tool servers pinned, reviewed, isolated, and their results treated as untrusted
 - [ ] Abuse cases (direct injection, indirect via retrieved content, exfiltration via rendered output) covered by tests
+- [ ] RAG: per-chunk ACLs enforced at retrieval, tenant-scoped indexes, allowlisted ingestion sources, deletions cascade to embeddings and caches
+- [ ] Model files treated as code: signed, verified before load, no untrusted `.pt`/`.pkl`; no open inference endpoints

@@ -219,6 +219,8 @@ Pipeline:
 - [ ] Cloud credentials via OIDC, not long-lived keys
 - [ ] CI secrets masked in logs
 - [ ] Separate credentials per environment
+- [ ] GitHub Actions: `permissions: {}` by default, untrusted `${{ }}` passed through `env:`, no `pull_request_target` checkout of fork code, no `secrets: inherit`
+- [ ] Workflows scanned (CodeQL, zizmor); dependency update cooldown set (Dependabot `cooldown` / Renovate `minimumReleaseAge`)
 
 Developer:
 - [ ] MFA on package registry accounts (npm, PyPI, etc.)
