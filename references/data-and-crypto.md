@@ -194,3 +194,5 @@ Configure TLS:
 - [ ] Service-to-service traffic encrypted (mTLS or equivalent)
 - [ ] No client-side storage of secrets or broad-scope tokens
 - [ ] Logout clears sensitive client-side caches
+- [ ] Crypto inventory exists; long-lived confidential data prioritized for hybrid post-quantum key exchange (`X25519MLKEM768`), with any classical fallback an owned, expiring exception
+- [ ] TLS 1.3 early data (0-RTT) off unless needed, and safe methods have no side effects

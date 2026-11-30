@@ -208,3 +208,8 @@ Defenses are application-specific: enforce state machines on the server, check o
 - [ ] If building URLs from input, use the framework's URL builder (don't string-concat)
 - [ ] If the handler returns user-supplied data, ensure it's encoded for the response context (HTML vs. JSON vs. plain text vs. CSV)
 - [ ] If file paths are involved, see `apis-and-files.md` for path-traversal defenses
+- [ ] User-influenced paths: canonicalize against a fixed base and check containment, or use IDs instead of paths
+- [ ] XML parsers configured with DTDs and external entities disabled (XXE), including XSLT and schema validation
+- [ ] User input is never a template or a template name/include target (SSTI)
+- [ ] LDAP/XPath values bound or escaped for the right context (filter vs DN); empty password rejected before LDAP bind
+- [ ] Multi-step flows enforce step order, and per-user and global limits, server-side

@@ -209,6 +209,10 @@ When reviewing or building any authenticated endpoint:
 - [ ] 404 for unowned resources (don't confirm existence); 403 for forbidden actions on visible resources
 - [ ] Admin overrides are logged with admin ID, target user, and timestamp
 - [ ] (For SaaS) row-level security or equivalent is considered for cross-tenant leak prevention
+- [ ] Enforced at the resource, and re-checked when the effective resource or action changes
+- [ ] Policy-engine errors and timeouts deny (fail closed); a filter that can't be translated is a deny, not "no filter"
+- [ ] List, search, export and count endpoints are checked per item, by returned IDs, or by a pushed-down filter
+- [ ] Decision caches are narrow and have a freshness budget; policy distribution is signed
 
 ## Quick test for any handler
 

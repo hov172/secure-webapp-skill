@@ -350,3 +350,6 @@ Without `allow-scripts`, the iframe can't run JS. Without `allow-same-origin`, i
 - [ ] postMessage uses specific origins both ways
 - [ ] Third-party scripts use SRI
 - [ ] Iframes embedding untrusted content use `sandbox`
+- [ ] Authenticated or per-user responses are `no-store`/`private`; cache keys include every input that changes the response
+- [ ] CORS origin matched exactly (no loose regex or wildcard subdomains); `null` never allowed; internal/localhost services require authentication
+- [ ] No DOM-clobberable globals; user HTML sanitized with named-property protection
