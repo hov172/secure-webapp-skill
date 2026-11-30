@@ -3,6 +3,16 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.20
+
+### Changed
+
+- **Refresh pipeline** (`scripts/refresh.py`): self-heals files renamed
+  upstream. On a 404 it looks the file up by basename in the upstream tree
+  and, if exactly one untracked match exists, re-fetches it and rewrites
+  `manifest.json` and `reference_map.json`. Ambiguous or missing matches still
+  fail loudly. Covered by `tests/test_refresh_heal.py` (PR #44, #45).
+
 ## 1.4.19
 
 ### Fixed
