@@ -3,6 +3,34 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.19
+
+### Fixed
+
+- **Refresh pipeline**: WSTG renumbered its directories (dropped
+  `4-Web_Application_Security_Testing/`), 404ing three selected files. Paths
+  remapped (PR #42).
+
+### Added
+
+- **LLM** (`ai-and-llm.md`): coding-agent pre-execution hooks (fail closed,
+  managed settings), Git running repo-selected programs in untrusted
+  workspaces, agent fetch tools as SSRF surface, read-only enforced at the
+  data source for MCP.
+- **Auth** (`auth-and-sessions.md`): TOTP seed storage, validation window,
+  single-use codes, re-enrollment after seed exposure.
+- **OAuth** (`tokens-and-oauth.md`): Device Authorization Grant and
+  cross-device phishing (RFC 8628, RFC 10027).
+- **Frontend** (`frontend-and-headers.md`): `Access-Control-Allow-Credentials`
+  rules; nginx `add_header` inheritance and duplicate-header pitfalls.
+- **Input** (`input-handling.md`): Host and forwarded header trust.
+- **Crypto** (`data-and-crypto.md`): TLS 1.3 early data (0-RTT), ML-KEM group
+  requirements.
+- **SSRF** (`secure-coding.md`): IPv6 IMDS and `169.254.0.0/16` credential
+  endpoints.
+
+From the 2026-11-30 OWASP source refresh.
+
 ## 1.4.18
 
 ### Added

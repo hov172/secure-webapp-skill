@@ -106,6 +106,8 @@ For anything beyond a hobby project, support MFA. Order of preference:
 
 When implementing TOTP: store the shared secret encrypted at rest, generate via QR code, allow a small time window (±1 step) for clock drift, and lock the account after several failed codes.
 
+TOTP specifics: the server must keep the seed (it can't be hashed), so encrypt it with an HSM/KMS-held key, decrypt only to verify, and never return it after enrollment. Accept the current step and at most one previous; track drift per token instead of widening the window. Reject any code already accepted for that user (store the last accepted time step, update atomically). If a seed may have leaked, force re-enrollment; a password change doesn't invalidate it.
+
 Allow users to register multiple factors and provide backup codes (one-time, hashed at rest, generated as a set of 10).
 
 ## Session management

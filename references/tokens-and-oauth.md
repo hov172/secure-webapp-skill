@@ -143,6 +143,8 @@ A much taller order. Read the OAuth 2.1 BCP (RFC 9700). Use a vetted server libr
 - Scopes are checked on every protected resource access.
 - Consent screens that clearly show what's being requested and to whom.
 
+**Device Authorization Grant (RFC 8628) and other cross-device flows** are phishable: an attacker starts the flow on their own machine and tricks the victim into entering the code on the genuine sign-in page. Enable the grant only for clients that are truly input-constrained, make user codes short-lived, high-entropy and rate-limited, make the verification page say the user is authorizing a *device* (show client/device details and ask for confirmation), issue narrow-scope short-lived tokens including refresh tokens (RFC 10027), and establish device proximity where possible (IP/geolocation alone doesn't prove it).
+
 ## Resource server: validating tokens on incoming requests
 
 If your API receives bearer tokens issued by an authorization server:

@@ -40,6 +40,7 @@ For any URL fetch from user input:
 4. **Don't follow redirects** to disallowed destinations. A 302 to `http://169.254.169.254/...` bypasses defenses if redirects are followed without re-checking. Either disable redirects or re-validate at each hop.
 5. **Use a hardened HTTP client** — libraries like `ssrf-req-filter` (Node), `socksio` + custom resolver (Python), or run egress traffic through an outbound proxy that enforces destination policy.
 6. **For metadata services specifically:** require IMDSv2 on AWS instances; use Workload Identity on GCP; use Managed Identity on Azure — these all require special headers / setup that an SSRF can't easily replicate.
+   Block the IPv6 metadata endpoint (`fd00:ec2::254`) as well as `169.254.169.254`, and all of `169.254.0.0/16` (it also covers the ECS task-role and EKS Pod Identity credential endpoints).
 7. **Egress firewall.** A network policy that prevents your app servers from reaching arbitrary internal IPs is the strongest defense — it works even if the application code is wrong.
 
 For webhooks specifically, an additional layer: queue the webhook delivery, verify the URL passes SSRF checks, and execute from a worker with restricted egress.

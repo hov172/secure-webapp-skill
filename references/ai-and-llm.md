@@ -116,6 +116,7 @@ MCP servers are dependencies that execute code and read your data, and their *to
 - **Isolate servers from each other.** One server must not be able to read another's credentials or intercept its traffic; a low-trust server in the same context as a high-privilege one effectively inherits its reach.
 - **Authenticate both directions and use TLS.** Bind tokens to a specific server, scope them narrowly, and rotate them. A local stdio server still runs with your user's full filesystem rights — sandbox it (container, restricted user, no ambient cloud credentials).
 - **Log every tool invocation** with actor, server, tool, arguments, and result size.
+- **Fail closed on tool-server tooling.** Enforce read-only access at the data source (a read-only DB role or token), not by inspecting the queries the model sends, and test that writes are actually rejected.
 
 ## Multi-agent and agent-to-agent
 
@@ -124,6 +125,10 @@ Trust does not compose. An agent that accepts another agent's output as instruct
 ## AI-assisted coding, in your own repo
 
 Generated code is untrusted contribution, reviewed at the same bar as a first-time contributor's PR — it is trained to produce plausible code, and plausible-but-wrong is precisely the failure mode review exists to catch. Specifically: verify that suggested dependencies actually exist and are the package you meant (hallucinated names get squatted), that generated auth checks are enforced server-side, and that no secret was pasted into a prompt to get the suggestion. Keep the same required checks — lint, tests, dependency audit, human review — on AI-authored branches.
+
+**Coding agents** run shell commands and push code, so per-action approval becomes habit. Add a pre-execution hook that checks the parsed command (decode base64/hex first), judges secrets by content, treats a secret reaching a network call as dangerous, **fails closed** on crash/timeout, and is deployed through managed org-level settings (project-level config can arrive with a repo). A hook does not replace least privilege, short-lived credentials, egress policy, or a sandbox. Treat agent fetch tools as SSRF surface: allowlist destinations, never auto-approve them as "read-only", and fetch untrusted pages in a separate sub-agent.
+
+**Git in untrusted workspaces runs repo-selected programs.** `git status/diff/log/show` can execute `core.fsmonitor`, `diff.external`, textconv and filter drivers, `gpg.program`, hooks, and the pager from the repository's own config, outside approval prompts and (if run on the host) outside the sandbox. A nested bare repository escapes rules that protect only `.git/`. Run Git in the sandbox, don't auto-approve any Git command as read-only there, and require approval for writes to `.git`, `HEAD`, `config`, `hooks/`, `objects/`, `refs/` anywhere in the workspace (resolve symlinks and case).
 
 ## Quick checklist for any LLM-backed feature
 
