@@ -298,6 +298,33 @@ def run_prompt() -> int:
     return 0
 
 
+def best_match(
+    candidates: list[dict], terms: list[str], floor: int, floor_name: str
+) -> tuple[str, str] | None:
+    """Grade a fixture on its most severe matching finding.
+
+    A file can carry several findings that mention the expected terms (the real
+    bug plus a low-severity companion note). The verdict and the note must come
+    from the most severe one, not whichever came last.
+    """
+    best: dict | None = None
+    best_sev = -2
+    for finding in candidates:
+        haystack = " ".join(
+            str(finding.get(k, "")) for k in ("title", "detail", "description", "impact", "fix")
+        ).lower()
+        if not any(term in haystack for term in terms):
+            continue
+        sev = SEVERITY_ORDER.get(str(finding.get("severity", "")).lower(), -1)
+        if sev > best_sev:
+            best, best_sev = finding, sev
+    if best is None:
+        return None
+    if best_sev < floor:
+        return ("UNDER", f"best match reported {best.get('severity')}, expected ≥ {floor_name}")
+    return ("PASS", str(best.get("title", ""))[:60])
+
+
 def run_grade(results_path: Path, map_path: Path | None = None) -> int:
     fixtures = load_expectations()
     mapping: dict[str, str] = {}
@@ -334,19 +361,7 @@ def run_grade(results_path: Path, map_path: Path | None = None) -> int:
         terms = [t.lower() for t in entry["must_mention"]]
         candidates = by_file.get(name, [])
 
-        matched = None
-        for finding in candidates:
-            haystack = " ".join(
-                str(finding.get(k, "")) for k in ("title", "detail", "description", "impact", "fix")
-            ).lower()
-            if not any(term in haystack for term in terms):
-                continue
-            sev = SEVERITY_ORDER.get(str(finding.get("severity", "")).lower(), -1)
-            if sev < floor:
-                matched = ("UNDER", f"reported {finding.get('severity')}, expected ≥ {entry['min_severity']}")
-                continue
-            matched = ("PASS", str(finding.get("title", ""))[:60])
-            break
+        matched = best_match(candidates, terms, floor, str(entry["min_severity"]))
 
         if matched is None:
             status, note = ("MISS", "no matching finding" if candidates else "file not reported")

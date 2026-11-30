@@ -3,6 +3,23 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.26
+
+### Changed
+
+- **Severity calibration** (`SKILL.md`): an upload where the client controls the
+  filename or path, or the file lands in a web-served directory, is rated
+  **critical** (arbitrary file write, often code execution). A server that
+  accepts a client-supplied role or permission for a privileged action is rated
+  **critical** (authorization bypass).
+- **Eval grader** (`scripts/eval_skill.py`): a fixture is graded on its most
+  severe matching finding, and the `UNDER` note names that finding. Before, the
+  last matching finding set the note, so a low-severity companion note could
+  hide the real finding. Covered by `tests/test_eval_grader.py`, run in CI.
+
+Blind behavioral eval, fresh agent per run: 21/21 recall and 6/6 clean in both
+runs with this release, against 19-20/21 in the five runs before.
+
 ## 1.4.25
 
 ### Changed
