@@ -264,7 +264,7 @@ Use `cors` middleware in Node, `django-cors-headers`, `Flask-CORS`, etc. Configu
 
 - Exact-match full origins (scheme, host, port). Suffix checks allow `attackerexample.com`, prefix checks allow `example.com.attacker.net`; if you must use a regex, escape the dots and anchor both ends.
 - Allow only `https://` origins, and avoid trusting all subdomains: an XSS on any allowed subdomain can read your responses.
-- Prefer the framework's exact-origin option over its pattern/reflect options (Express `cors` `origin: true` reflects any origin; Spring `allowedOriginPatterns`, ASP.NET `SetIsOriginAllowed(_ => true)`, Django `CORS_ALLOW_ALL_ORIGINS`/`CORS_ALLOWED_ORIGIN_REGEXES` are the risky ones).
+- Prefer the framework's exact-origin option over its pattern/reflect options (Express `cors` `origin: true` reflects any origin; broad Spring `allowedOriginPatterns`, ASP.NET `SetIsOriginAllowed(_ => true)` together with `AllowCredentials`, and Django `CORS_ALLOW_ALL_ORIGINS` or loose `CORS_ALLOWED_ORIGIN_REGEXES` widen trust. Keep any patterns as narrow as an exact list would be).
 
 ### Internal and local services
 
@@ -297,7 +297,7 @@ Each has legitimate uses, but each needs explicit justification. Sanitization wi
 Injected non-script HTML with an `id` or `name` matching a variable or browser API (`<a id=config>`) overshadows it, because named elements are resolved on `window` and `document` before built-ins. It matters most when sanitizers or CSP block scripts but markup still gets in; e.g. `window.config.url || 'script.js'` can be redirected to an attacker script.
 
 - **Sanitize with `SANITIZE_NAMED_PROPS`.** DOMPurify's default `SANITIZE_DOM` only covers built-ins: use `DOMPurify.sanitize(dirty, {SANITIZE_NAMED_PROPS: true})` to prefix `id`/`name` with `user-content-`. With the Sanitizer API, `removeAttribute('id')` and `removeAttribute('name')` if untrusted markup doesn't need them, and never fall back to unsanitized HTML in unsupported browsers.
-- **Don't store globals on `window` or `document`, and don't read config from them.** Use local `const`/`let` (note `let` creates no `window` property, so `window.NAME` is still clobberable), `"use strict"`, and encapsulation.
+- **Don't store globals on `window` or `document`, and don't read config from them.** Use local `const`/`let` (top-level `let`/`const` don't create `window` properties, but an undeclared name is still clobberable), `"use strict"`, and encapsulation.
 - **Type-check before sensitive use** (`instanceof`): a clobbered value is an `Element`. Don't trust `document` built-ins even right after assigning them. Feature-detect, since missing APIs in older browsers are clobberable `undefined`s.
 - **`Object.freeze` only for trusted, locally scoped config objects** (it's shallow). Freezing `window`/`document` doesn't work. CSP stops clobbering that loads new scripts, not clobbering of args to code the page already runs (e.g. `eval`).
 

@@ -124,7 +124,7 @@ What goes wrong:
 - **Skipping PKCE** — required for public clients, recommended for all clients.
 - **Trusting unvalidated redirects.** The provider must only redirect to an exact-match registered URL. If your app accepts arbitrary `redirect_uri`s in the OAuth flow, an attacker can hijack codes.
 - **Exposing client secrets in browser code.** If your app is a SPA, you don't have a client secret — use PKCE only.
-- **Mix-up attacks.** If the client talks to more than one authorization server, a malicious one can trick it into sending a code or token to the wrong place. Require the `iss` value in the authorization response and token response and validate it. Reject server metadata whose issuer doesn't exactly match the pre-configured one.
+- **Mix-up attacks.** If the client talks to more than one authorization server, a malicious one can trick it into sending a code or token to the wrong place. Use a mix-up defense, for example requiring and validating `iss` in the authorization and token responses. Reject server metadata whose issuer doesn't exactly match the pre-configured one.
 - **Values not bound to the browser session.** `state`, `nonce` and `code_verifier` must be unguessable, per-transaction, and tied to the user-agent session that started the flow. Otherwise a code or ID token from someone else's flow is accepted.
 - **Tokens reaching the browser.** Give tokens only to components that need them. With a backend-for-frontend, access and refresh tokens stay on the backend and the SPA holds only a session cookie.
 - **Requesting broad scopes.** Ask only for the scopes you need.
@@ -145,7 +145,7 @@ A much taller order. Read the OAuth 2.1 BCP (RFC 9700). Use a vetted server libr
 
 - Exact-match `redirect_uri` validation on every request.
 - Authorization codes are single-use, expire in 10 minutes, bound to the client and `code_verifier`.
-- Refresh tokens are rotated on every use; old refresh tokens are revoked when reused (stolen-token detection). For public clients, prefer sender-constrained refresh tokens (DPoP or mTLS) over rotation alone.
+- Mitigate refresh-token replay for public clients, preferably with sender-constrained refresh tokens (DPoP or mTLS). Rotation on every use is acceptable at ASVS L1/L2; if you rotate, invalidate the used token and revoke every refresh token for that authorization when a used one is replayed (stolen-token detection).
 - Refresh tokens have an **absolute** expiry, even if you slide the expiry on use, and users can revoke refresh tokens and reference access tokens from the authorization server UI.
 - **Unauthenticated dynamic client registration** lets anyone register a malicious client. Validate registered URIs and metadata, get user consent, and warn the user before authorizing an untrusted client.
 - Allow each client only the grants and `response_mode` values it needs; `code` always with PAR at higher assurance. Never enable `token` (implicit) or `password` grants.
@@ -162,7 +162,7 @@ If your API receives bearer tokens issued by an authorization server:
 
 - Validate the token (signature, exp, iss, aud) before doing anything else.
 - Cache JWKS lookups; don't fetch the keys on every request (and don't fetch from a URL the token specifies — use a configured URL).
-- Map the token's `sub` (and `org` claim, if multi-tenant) to your local user/tenant model. Identify users by claims that can't be reassigned: `iss` + `sub`, never email or username.
+- Map the token's identity, and any tenant or organization claim your issuer defines, to your local user/tenant model. Identify users by claims that can't be reassigned: `iss` + `sub`, never email or username.
 - If an action needs a particular authentication strength or recency, check the token's `acr`, `amr` and `auth_time` claims rather than assuming a valid token implies it.
 - For high-value APIs, require sender-constrained tokens (mTLS or DPoP) so a leaked bearer token alone is useless.
 - Check scopes for the operation being performed.

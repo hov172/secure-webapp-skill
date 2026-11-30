@@ -50,16 +50,16 @@ For file upload endpoints, the limit is appropriate to the file type — see bel
 - **Send a correct `Content-Type` with charset** (e.g., `application/json; charset=utf-8`) on every response with a body.
 - **Redirect HTTP to HTTPS only on user-facing endpoints.** API and service endpoints should fail on plain HTTP; a transparent redirect hides clients that are leaking secrets over HTTP.
 - **Headers set by a load balancer, proxy or BFF (`X-Real-IP`, `X-Forwarded-*`, `X-User-ID`) must not be user-overridable.** Strip or overwrite them at the edge.
-- **Block methods the API doesn't support** (allow `OPTIONS` only for preflight).
-- **Request smuggling:** every component must determine message boundaries the same way for the HTTP version in use (HTTP/1.x: ignore `Content-Length` when `Transfer-Encoding` is present; HTTP/2/3: `Content-Length` must match the DATA frames). Don't emit a `Content-Length` that conflicts with the real framing.
-- **HTTP/2 and HTTP/3:** reject connection-specific headers such as `Transfer-Encoding`, and reject header names/values containing CR, LF or CRLF.
-- **Outbound requests:** validate or limit what you put in URIs and headers (long `Cookie`/`Authorization`) so you don't build requests the receiver always rejects.
+- **Block methods the API doesn't support** (allow `OPTIONS` only for preflight). ASVS L3.
+- **Request smuggling:** every component must determine message boundaries the same way for the HTTP version in use (HTTP/1.x: ignore `Content-Length` when `Transfer-Encoding` is present; HTTP/2/3: `Content-Length` must match the DATA frames). Don't emit a `Content-Length` that conflicts with the real framing (ASVS L3).
+- **HTTP/2 and HTTP/3:** reject connection-specific headers such as `Transfer-Encoding`, and reject header names/values containing CR, LF or CRLF (ASVS L3).
+- **Outbound requests:** validate or limit what you put in URIs and headers (long `Cookie`/`Authorization`) so you don't build requests the receiver always rejects (ASVS L3).
 - **Highly sensitive or multi-hop transactions (L3):** add per-message digital signatures on top of TLS.
 
 ### Surviving abusive input (DoS)
 
 - **Cheap validation first.** Size, content type and auth checks before expensive parsing or processing.
-- **Slow HTTP:** set request-read timeouts with a minimum ingress rate, plus an absolute connection timeout and a limit on concurrent connections. Too-high a minimum rejects legitimate slow clients; baseline from real logs.
+- **Slow HTTP:** set request-read timeouts with a minimum ingress rate, plus an absolute connection timeout. Too-high a minimum rejects legitimate slow clients; baseline from real logs.
 - **Don't let input drive allocation or iteration count** (array sizes, loop counts, recursion depth, thread fan-out).
 - **Avoid catastrophic regexes** (`^(a+)+$`). Prefer linear-time engines (RE2, Go `regexp`, .NET `NonBacktracking`) or set a match timeout and cap input length first.
 - **Expire idle sessions and keep per-session data small.** Beware lockout features: failed-login lockout can itself be used to deny service to a victim.
@@ -171,7 +171,7 @@ A webhook endpoint is a public, unauthenticated `POST` handler until you authent
 - **Replay:** where the protocol signs a timestamp, reject deliveries outside a small tolerance (Stripe's libraries default to 5 minutes; keep NTP synced) and cache authenticated event IDs for at least twice the tolerance. GitHub's body-only signature authenticates neither timestamp nor `X-GitHub-Delivery`, so rely on idempotent side effects.
 - **Idempotency:** publishers retry (Stripe for up to three days), so persist processed event IDs, return `200` for already-queued duplicates, and don't assume in-order delivery; re-fetch current state from the publisher's API when an event may be stale.
 - **Respond fast, process async.** Return `2xx` only after the event is durably queued (GitHub expects it within 10 seconds), send failures to a dead-letter queue, and subscribe only to events you handle.
-- **A valid signature doesn't make the payload safe.** Enforce a body size cap (Standard Webhooks recommends payloads under 20 KB), check `Content-Type`, validate against a schema, and use parameterized queries and output encoding downstream.
+- **A valid signature doesn't make the payload safe.** Enforce a maximum body size (publishers should keep payloads small; Standard Webhooks recommends under 20 KB), check `Content-Type`, validate against a schema, and use parameterized queries and output encoding downstream.
 - **`POST` only** (`405` otherwise). Exempt only the webhook route from CSRF tokens, and only once signature verification is in place.
 - **Log** timestamp, source IP, status, event ID/type and latency; never full bodies, secrets or signature headers. Alert on signature-failure spikes.
 
@@ -255,7 +255,7 @@ REST endpoints:
 - [ ] Mass assignment prevented (explicit field allowlist)
 - [ ] Errors are generic in production; debug mode is off
 - [ ] Response bodies project only public fields
-- [ ] Unsupported methods rejected; intermediary headers cannot be overridden by clients
+- [ ] Unsupported methods rejected (ASVS L3); intermediary headers cannot be overridden by clients
 - [ ] Ingress timeouts and minimum rates set; no input-driven allocation or unbounded iteration
 
 GraphQL:
