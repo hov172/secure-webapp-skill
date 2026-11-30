@@ -3,6 +3,24 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.27
+
+### Fixed
+
+- **References**: claim-by-claim review of the 1.4.23 additions (about 380
+  claims against the cached OWASP sources) found 23 that were stronger,
+  broader, or less sourced than the source text. All corrected:
+  - Wrong: the TOTP window is the current step plus at most one previous, not
+    plus or minus one.
+  - ASVS level scope restored where a Level 3 control read as universal
+    (dangerous-functionality inventory, atomic check-and-act, concurrency,
+    HTTP method and framing hygiene), and the refresh-token and mix-up
+    guidance reworded to what ASVS actually requires.
+  - Narrowed or removed: the Google SSO `InResponseTo` claim, RAG fail-closed
+    behavior per failure type, the PostScript/EPS rule, the .NET XXE default,
+    the CORS framework options, and unsourced examples (`ldap3`/`ldapjs`,
+    JS `eval`/`Mustache.render`, an `org` claim).
+
 ## 1.4.26
 
 ### Changed

@@ -201,11 +201,11 @@ This is sometimes called "step-up" authentication. The session should track when
 
 If you consume SAML assertions (Web Browser SSO), the SP must validate every step; skipped checks are how forged logins happen.
 
-- **Signature wrapping (XSW):** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath.
+- **Signature wrapping (XSW):** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath unless a hardened schema is used for validation.
 - **Reject unsigned.** Require the Assertion or entire Response to be signed, by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document. Reject SHA-1 signature/digest algorithms.
 - **Schema-validate first**, using local trusted schema copies; never auto-download schemas.
-- **Bindings checks:** `Destination` on the Response must exactly match your ACS URL (missing is a reject); `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. Missing `InResponseTo` is what broke Google's SSO.
-- **Replay:** keep short lifetimes and detect replay by caching response/assertion IDs until they expire.
+- **Bindings checks:** `Destination` on the Response must exactly match your ACS URL (missing is a reject); `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. A missing `InResponseTo` was one of the gaps that left Google's SSO vulnerable.
+- **Replay:** keep short lifetimes and implement replay detection at the response or assertion level (for example an ID cache until expiry) and prefer `OneTimeUse`.
 - **IdP-initiated SSO** has no login-CSRF protection because the SP never issued a request. Prefer SP-initiated only; if you must allow it, do replay detection and allowlist `RelayState` URLs (open redirect).
 
 ## Authentication flow checklist
@@ -224,9 +224,9 @@ When building or reviewing a login flow:
 - [ ] Sensitive actions require recent re-authentication
 - [ ] Notification email sent on password change, new device login, MFA changes
 - [ ] No password complexity rules beyond a sane minimum length and breach-list check
-- [ ] TOTP seeds encrypted at rest; accepted codes are single-use and the window is current step ± 1
+- [ ] TOTP seeds encrypted at rest; accepted codes are single-use and the window is the current step plus at most one previous
 - [ ] Passkeys: narrow RP ID, single-use challenges, origin/rpIdHash/UV verified, and recovery no weaker than the passkey
-- [ ] SAML: signature covers the element you consume; Audience, Recipient, `InResponseTo`, validity window checked; assertion IDs cached against replay
+- [ ] SAML: signature covers the element you consume; Audience, Recipient, `InResponseTo`, validity window checked; replay detection at response or assertion level
 
 ## When using an auth provider (Clerk/Auth0/Supabase/etc.)
 
