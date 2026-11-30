@@ -3,6 +3,15 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.22
+
+### Changed
+
+- **Release workflow**: the GitHub release body is now the matching
+  `CHANGELOG.md` entry instead of empty (PR #51).
+- **Docs**: README and `scripts/README.md` describe the refresh rename
+  self-heal and the new-upstream-files report (PR #50).
+
 ## 1.4.21
 
 ### Added
