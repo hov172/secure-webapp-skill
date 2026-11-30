@@ -117,6 +117,7 @@
       "license": "CC BY-SA 4.0",
       "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
       "_note": "Selected WSTG files are used for audit/checklist maintenance, not runtime penetration-testing behavior.",
+      "watch": ["document/08-Authentication/", "document/11-Injection/", "document/16-API_Testing/"],
       "files": [
         "README.md",
         "document/16-API_Testing/00-API_Testing_Overview.md",
