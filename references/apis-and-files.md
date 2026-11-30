@@ -45,6 +45,26 @@ app.config['MAX_CONTENT_LENGTH'] = 100 * 1024
 
 For file upload endpoints, the limit is appropriate to the file type — see below.
 
+### HTTP message hygiene (ASVS V4.1/V4.2)
+
+- **Send a correct `Content-Type` with charset** (e.g., `application/json; charset=utf-8`) on every response with a body.
+- **Redirect HTTP to HTTPS only on user-facing endpoints.** API and service endpoints should fail on plain HTTP; a transparent redirect hides clients that are leaking secrets over HTTP.
+- **Headers set by a load balancer, proxy or BFF (`X-Real-IP`, `X-Forwarded-*`, `X-User-ID`) must not be user-overridable.** Strip or overwrite them at the edge.
+- **Block methods the API doesn't support** (allow `OPTIONS` only for preflight).
+- **Request smuggling:** every component must determine message boundaries the same way for the HTTP version in use (HTTP/1.x: ignore `Content-Length` when `Transfer-Encoding` is present; HTTP/2/3: `Content-Length` must match the DATA frames). Don't emit a `Content-Length` that conflicts with the real framing.
+- **HTTP/2 and HTTP/3:** reject connection-specific headers such as `Transfer-Encoding`, and reject header names/values containing CR, LF or CRLF.
+- **Outbound requests:** validate or limit what you put in URIs and headers (long `Cookie`/`Authorization`) so you don't build requests the receiver always rejects.
+- **Highly sensitive or multi-hop transactions (L3):** add per-message digital signatures on top of TLS.
+
+### Surviving abusive input (DoS)
+
+- **Cheap validation first.** Size, content type and auth checks before expensive parsing or processing.
+- **Slow HTTP:** set request-read timeouts with a minimum ingress rate, plus an absolute connection timeout and a limit on concurrent connections. Too-high a minimum rejects legitimate slow clients; baseline from real logs.
+- **Don't let input drive allocation or iteration count** (array sizes, loop counts, recursion depth, thread fan-out).
+- **Avoid catastrophic regexes** (`^(a+)+$`). Prefer linear-time engines (RE2, Go `regexp`, .NET `NonBacktracking`) or set a match timeout and cap input length first.
+- **Expire idle sessions and keep per-session data small.** Beware lockout features: failed-login lockout can itself be used to deny service to a victim.
+- **Degrade gracefully:** handle exceptions without crashing, process large tasks asynchronously, and bulkhead expensive pages. Captchas stop form abuse, not DoS.
+
 ### Rate limiting
 
 The minimum useful set:
@@ -127,6 +147,7 @@ GraphQL has its own pitfalls:
 - **Disable suggestions** in error messages — they leak field names attackers haven't guessed.
 - **Batch operations** can multiply the cost of a missing authorization check by N. Test bulk fields with a different user's IDs.
 - **Persisted queries** (only known query hashes accepted) for production clients drastically reduce the attack surface.
+- **Amount limiting** (cap list sizes/aliases per query) alongside depth and cost limits (ASVS 4.3.1).
 
 ## WebSocket / SSE
 
@@ -136,6 +157,27 @@ Both bypass standard request authentication patterns:
 - **Re-authorize on every action.** A connection authenticated at hour 0 may have had its session revoked at hour 1; check.
 - **Origin validation on the upgrade handshake** — same-origin policy doesn't apply to WebSocket, so check the `Origin` header against your allowlist.
 - **Backpressure / message rate limiting** — a malicious client can flood messages.
+- **Use `wss://` only.** If normal session management can't be used, issue a dedicated WebSocket token, obtained or validated through the already-authenticated HTTPS session, and apply the same session-token rules to it.
+
+## Webhooks
+
+A webhook endpoint is a public, unauthenticated `POST` handler until you authenticate it.
+
+**Receiving:**
+
+- **HTTPS only**, TLS 1.2+. A signature proves authenticity, not confidentiality.
+- **Verify the signature on the raw body, before parsing.** Re-serializing JSON or changing whitespace/encoding breaks it. Prefer the publisher's library and exact format; recompute the HMAC-SHA256 and compare in constant time (`hmac.compare_digest`, `crypto.timingSafeEqual`, `MessageDigest.isEqual`), never `==`.
+- **Accept only the scheme you expect** and ignore others in the header (downgrade); if the header has several signatures (rotation), accept any one match. Return `401` with no reason on a missing/bad signature.
+- **Replay:** where the protocol signs a timestamp, reject deliveries outside a small tolerance (Stripe's libraries default to 5 minutes; keep NTP synced) and cache authenticated event IDs for at least twice the tolerance. GitHub's body-only signature authenticates neither timestamp nor `X-GitHub-Delivery`, so rely on idempotent side effects.
+- **Idempotency:** publishers retry (Stripe for up to three days), so persist processed event IDs, return `200` for already-queued duplicates, and don't assume in-order delivery; re-fetch current state from the publisher's API when an event may be stale.
+- **Respond fast, process async.** Return `2xx` only after the event is durably queued (GitHub expects it within 10 seconds), send failures to a dead-letter queue, and subscribe only to events you handle.
+- **A valid signature doesn't make the payload safe.** Enforce a body size cap (Standard Webhooks recommends payloads under 20 KB), check `Content-Type`, validate against a schema, and use parameterized queries and output encoding downstream.
+- **`POST` only** (`405` otherwise). Exempt only the webhook route from CSRF tokens, and only once signature verification is in place.
+- **Log** timestamp, source IP, status, event ID/type and latency; never full bodies, secrets or signature headers. Alert on signature-failure spikes.
+
+**Secrets:** one random secret (32 bytes is a sound default) per webhook in a secrets manager, redacted from logs. For planned rotation, publisher signs with every active secret during an overlap, subscriber accepts any match, then revoke the old one. On suspected compromise, revoke immediately with no overlap.
+
+**Sending (user-supplied callback URLs are an SSRF engine):** `https://` only; resolve and reject non-public addresses (including IPv6 and metadata hostnames) and validate the IP you actually connect to (not a separate earlier lookup, to defeat DNS rebinding); disable redirects or re-check each target; run delivery workers or an egress proxy in a segment that can't reach internal services. Include a signed timestamp, with a fresh timestamp and signature on every retry; use per-subscriber rate limits, backoff with jitter, a retry cap, and disable endpoints that keep failing. See `secure-coding.md` for SSRF.
 
 ## File uploads — the most-broken corner of any web app
 

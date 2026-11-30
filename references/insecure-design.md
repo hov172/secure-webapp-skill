@@ -109,6 +109,18 @@ These are recurring shapes that show up in vibe-coded apps and are usually fixab
 
 **Race conditions in financial flows.** Balance-check-then-debit without a transaction, "first one wins" promo codes without atomic decrement, idempotency assumed but not enforced.
 
+## Business logic abuse: the code works, the process is the bug
+
+Scanners miss these because every input is well-formed and no technical rule is broken. Threat model from the business process, not just the data-flow diagram.
+
+- **Abuse cases: the "dishonest user" exercise.** For each value-bearing feature, imagine a user who stays within the letter of the rules but wants maximum value. Ask what the feature produces that has value (credits, access, messages, outbound requests), whether steps can be skipped, repeated or reordered, whether two tabs, devices or users can act on the same object at once, and which assumption about user intent would benefit them if false.
+- **Write the invariants down** ("a user can't approve their own request", "a coupon redeems once per user and N total", "a transfer can't leave the balance below zero"), then name the code that enforces each. If the answer is "the UI" or "the user won't try that", it isn't enforced. Test each invariant, including by racing requests.
+- **Re-derive security-relevant values server-side.** Accept product IDs and quantities, not prices, totals, discount amounts, shipping cost or tax-exempt flags. Identity, tenant and role come from the session or token, never a request field. Hidden, disabled and JS-set fields are fully editable inputs.
+- **Enforce workflows on the server.** Keep step state in server storage the client can't write (not a hidden field or readable cookie). Reject steps that don't match the current state, make one-time operations (bonus, coupon, voucher) fail on replay, and expire half-completed workflows.
+- **Validate business meaning, not just format.** Check ranges (quantity from 1 to available stock, future dates, amount within account and regulatory limits) and field combinations (check-out after check-in; accounts the user may act on). Unit-test cases where every field is valid but the combination isn't.
+- **Contextual authorization.** Check "this user, this action, this object, this state, now": a manager can't approve their own expense, a reviewer can't approve their own PR, an order can't be canceled after shipping. Map each sensitive operation to every entry point (new API versions, internal tools, webhooks) and check each applies the same rules.
+- **Protect abuse-friendly features** (referrals, promos, signup credits, free trials, password reset, anything that sends messages). Give each its own rate limit, plus per-action, per-account and per-source caps. Look for multi-accounting, self-referral, coupon stacking and trial resets. Use stronger identity signals than email (payment-method or phone verification), and make value-granting actions costlier than ordinary ones. Log every credit, promo and bonus with triggering user, target, IP and time, and alert on spikes (same-device signups, redemption bursts, workflows finishing faster than a human could).
+
 ## Two example threat models (vibe-coder scale)
 
 ### Example 1: "Add a profile picture upload"
@@ -165,6 +177,8 @@ These are recurring shapes that show up in vibe-coded apps and are usually fixab
 - [ ] Identified what gets logged, what gets audited, what's PII
 - [ ] Documented enough for review (a few paragraphs is usually enough)
 - [ ] Tests cover the abuse cases, not just the happy path
+- [ ] Invariants written down, each with the code that enforces it; prices, identity and role derived server-side
+- [ ] Value-dispensing features have per-action, per-account and per-source caps plus their own rate limit
 
 ## When it's tempting to skip this
 

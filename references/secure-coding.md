@@ -128,6 +128,35 @@ Use libraries that explicitly prevent this (newer `lodash.merge` does), or sanit
 
 Beyond the obvious. Includes templating engines used as `engine.render(userTemplate, data)` — the *template* must be a known string, the *data* is the input.
 
+### More V15 defensive coding
+
+- **Strict types and comparisons.** Check a variable's type explicitly and use strict equality (`===`, no loose `==` coercion) so type juggling or type confusion can't flip a security check.
+- **HTTP parameter pollution.** If the framework doesn't distinguish query, body, cookie and header sources, or repeated parameters, read each value from one explicit source and decide what a duplicate means (reject it).
+- **Return only the fields the client needs.** Don't serialize a whole model object and rely on the UI to hide fields.
+- **Client IP behind proxies.** Take it only from trusted forwarding fields the user can't set, and use that same value for logging and rate limiting. Even then it may be unreliable (dynamic IPs, VPNs, corporate firewalls).
+- **Verify application updates cryptographically** (signature check) before applying them.
+- **Strip extraneous functionality from production:** test code, sample snippets, debug and development endpoints.
+
+## Dangerous functionality, risky components, safe concurrency (V15 architecture)
+
+- **Keep an inventory of dangerous functionality.** List where the app deserializes untrusted data, parses raw file or binary formats, runs dynamic code, or manipulates memory directly. Also list "risky" third-party components: poorly maintained, unsupported, end-of-life, or with a history of serious vulnerabilities. Wrap these in extra protection (sandbox, container, network isolation, encapsulation) so a compromise there can't pivot through the rest of the app.
+- **Time-consuming operations need a design, not just a timeout.** Identify resource-heavy functionality (report generation, conversion, exports) and prevent availability loss with asynchronous processing, queues, and limits on parallel jobs per user and per application, so a response never takes longer than the caller's timeout.
+- **Dependencies come from the expected repository.** Verify direct and transitive packages resolve from the intended internal or external source (dependency confusion), keep a component inventory such as an SBOM, and set risk-based remediation timeframes for vulnerable versions. Don't ship components past that deadline.
+- **Make check-and-act atomic.** Existence or permission checks and the action that depends on them (file exists then open, access check then grant) must be one atomic operation, not two steps.
+- **Concurrency hygiene.** Access shared caches, files and in-memory objects through thread-safe types or locks. Keep locking logic inside the code that owns the resource so outside code can't alter it, avoid lock cycles and endless retries, and use bounded thread pools so low-priority work can't be starved.
+
+## Server-side document and media rendering
+
+HTML-to-PDF, thumbnails, video previews and office conversion (wkhtmltopdf, headless Chromium, WeasyPrint, ImageMagick, Ghostscript, librsvg, FFmpeg, LibreOffice) are full interpreters that can fetch URLs, read local files and call other programs with the server's rights. Put the boundary around the process; engine flags are a second layer, and several CVEs bypassed built-in restrictions.
+
+- **Deny network egress by default,** allowlist only needed origins (e.g. your asset host), and block private, loopback and link-local ranges for IPv4 and IPv6 (including `169.254.0.0/16`, `::1`, `fc00::/7`, `fe80::/10`). Enforce it in the firewall, network policy or egress proxy, not a URL check in the app that DNS rebinding can defeat. On AWS require IMDSv2.
+- **Block `file:` and other schemes** the document doesn't need; never open untrusted documents from a local path.
+- **Fresh sandbox per conversion:** new container or worker, non-root, read-only filesystem except a scratch dir, no credentials, destroyed afterwards.
+- **Wall-clock timeout plus CPU, memory, process and output limits;** kill the whole process tree. Input size alone doesn't bound render time.
+- **Escape user data before templating HTML.** An XSS sanitizer isn't enough for HTML-to-PDF: it keeps `<img>`, `<iframe>` and CSS `url()`, which is how wkhtmltopdf SSRF (CVE-2022-35583) worked.
+- **Name the expected format explicitly** (`png:input`, FFmpeg `-f` plus `protocol_whitelist`) instead of letting the engine sniff it. Use a restrictive ImageMagick policy and don't accept PostScript/EPS (Ghostscript `-dSAFER` is not a boundary).
+- **Engine notes:** wkhtmltopdf is archived, unsafe for untrusted HTML, and has no network-off switch (pass `--disable-local-file-access`, plan a replacement). For headless Chromium, never use `--no-sandbox` on untrusted input, block service workers, and use a new browser context per job. WeasyPrint fetches every URL including `file:` by default, so supply a restricting URL fetcher. LibreOffice documents can link external data, so run it with no network and a fresh profile per conversion.
+
 ## Concurrency for systems making external calls
 
 When your app calls external services:

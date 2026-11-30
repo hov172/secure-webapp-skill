@@ -179,6 +179,22 @@ Use 404 for object-level access denial, 403 for function-level. When in doubt, 4
 
 For unauthenticated requests: 401 Unauthorized.
 
+## Policy engines, decision points and list endpoints
+
+When decisions move out of handler code into a PDP (OPA, Cedar, OpenFGA, Cerbos), the service is still the enforcement point (PEP).
+
+- **Enforce the decision at the resource.** A gateway or proxy is coarse early rejection. Keep object-level and tenant checks in the service, and re-evaluate if the effective resource or action changes after the check (rewrites, routing changes).
+- **Fail closed on PDP errors and timeouts.** A missing, invalid or errored decision is a deny. Proxy "allow on authorization failure" modes (e.g. Envoy ext_authz failure mode) bypass the control.
+- **Trusted context from a gateway** (signed headers/JWT): validate issuer, integrity, audience, expiry, and that it applies to *this* request. Strip client-supplied copies of those headers, reject direct calls that lack them, and don't let a valid signature authorize a different resource, tenant or action.
+- **Bind decisions to subject, action, resource and tenant.** Roles and relationships come from trusted sources, never from the client's claim about itself. In batch checks, match each result to its request and deny any item that is missing or errored; one permit never covers the batch.
+- **Lists, search, export, count, aggregate need the same check as direct reads.** Options: check each item of a bounded candidate set (drop denied and unresolved), query only PDP-returned IDs, or push a PDP filter/query plan into the data layer. Combine the authorization filter with tenant and business predicates using AND.
+- **A filter you can't translate is a deny, not "no filter".** Reject unsupported operators, check null/missing-attribute and join behavior, bind values as parameters, allow-list field and operator names. An empty or truncated authorized-ID list never means "remove the restriction".
+- **Cache decisions narrowly.** Key on subject, action, resource scope, tenant and policy/input version; a cached permit must not outlive the revocation deadline.
+- **Policy and data have freshness budgets.** Name the owner and maximum propagation delay for each policy and attribute (emergency revocation vs scheduled rule). A published policy isn't an activated policy; record the revision each PDP runs. Replicated data and caches create a revocation delay.
+- **Outages.** At startup, don't serve protected operations until required policy and data are loaded and valid. Keep serving a previously verified policy only within its freshness bound; deny when inputs are missing, invalid or too old.
+- **Protect policy distribution.** Authenticate PEPs and policy admins, verify signed policy bundles before activation, pin reviewed versions, and make sure service-owned rules can't override mandatory org-wide restrictions.
+- **Test the enforcement path,** not just PDP connectivity: permitted and denied resources, cross-tenant, each filter result kind, incomplete batches, PDP down.
+
 ## Authorization checklist
 
 When reviewing or building any authenticated endpoint:

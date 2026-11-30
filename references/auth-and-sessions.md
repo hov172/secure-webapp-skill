@@ -108,6 +108,17 @@ When implementing TOTP: store the shared secret encrypted at rest, generate via 
 
 TOTP specifics: the server must keep the seed (it can't be hashed), so encrypt it with an HSM/KMS-held key, decrypt only to verify, and never return it after enrollment. Accept the current step and at most one previous; track drift per token instead of widening the window. Reject any code already accepted for that user (store the last accepted time step, update atomically). If a seed may have leaked, force re-enrollment; a password change doesn't invalidate it.
 
+Passkey (WebAuthn) relying-party pitfalls:
+
+- **Use a maintained WebAuthn library**; don't hand-roll CBOR/COSE/assertion verification. It doesn't fix your account workflows: you still own challenges, expected RP ID/origins, and UV policy.
+- **RP ID:** use the narrowest stable domain, not a registrable parent domain just to share credentials across subdomains. Keep an explicit origin allowlist (exact entries, no patterns) and never build the expected origin from a request header.
+- **Challenges:** ≥16 random bytes from a CSPRNG, single-use, expiring, and bound to the ceremony type (registration vs authentication), session/account, and RP ID. Don't accept an authentication challenge for registration.
+- **Verify on every ceremony:** client data `type` (`webauthn.create`/`webauthn.get`), exact challenge, origin, RP ID hash, signature, and that the credential belongs to the expected account.
+- **UP is not UV.** A passkey isn't multi-factor unless you request UV and check the returned UV flag.
+- **Signature counters** are a risk signal, not clone detection (synced passkeys and many authenticators don't increment reliably). Log anomalies and weigh them; don't lock users out on a counter alone.
+- **Attestation:** none by default; require it only for a documented enterprise/regulatory need.
+- **Recovery is the weak link.** Require recent re-auth to add or remove a passkey, let users register more than one authenticator, notify on changes, and don't let email/SMS recovery silently bypass passkey policy. A failed passkey ceremony must not silently fall back to a non-phishing-resistant method.
+
 Allow users to register multiple factors and provide backup codes (one-time, hashed at rest, generated as a set of 10).
 
 ## Session management
@@ -185,6 +196,17 @@ This is sometimes called "step-up" authentication. The session should track when
 - After password reset or password change, invalidate **all** existing sessions for the user (other than perhaps the one that just performed the change).
 - After MFA settings change or email change, similarly invalidate all sessions.
 - When a user is deleted or suspended, invalidate all their sessions.
+
+## SAML SSO (service provider side)
+
+If you consume SAML assertions (Web Browser SSO), the SP must validate every step; skipped checks are how forged logins happen.
+
+- **Signature wrapping (XSW):** verify the signature's `<ds:Reference URI>` resolves to the exact Assertion or Response you then use for authentication, and reject assertions outside the signed content. Never select security elements with `getElementsByTagName` before validation; use absolute XPath.
+- **Reject unsigned.** Require the Assertion or entire Response to be signed, by a key you obtained from the IdP out of band. Ignore `KeyInfo` in the document. Reject SHA-1 signature/digest algorithms.
+- **Schema-validate first**, using local trusted schema copies; never auto-download schemas.
+- **Bindings checks:** `Destination` on the Response must exactly match your ACS URL (missing is a reject); `Audience` matches your EntityID; `Recipient`, `InResponseTo` (must match a request you issued) and `NotOnOrAfter` in `SubjectConfirmationData`; `NotBefore`/`NotOnOrAfter` on the assertion. Missing `InResponseTo` is what broke Google's SSO.
+- **Replay:** keep short lifetimes and detect replay by caching response/assertion IDs until they expire.
+- **IdP-initiated SSO** has no login-CSRF protection because the SP never issued a request. Prefer SP-initiated only; if you must allow it, do replay detection and allowlist `RelayState` URLs (open redirect).
 
 ## Authentication flow checklist
 
