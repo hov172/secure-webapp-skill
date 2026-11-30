@@ -775,7 +775,7 @@ python3 scripts/release_checksums.py --sign
 
 The refresh itself does not require an API key — it reads OWASP repositories directly into the local cache. Only the optional curation step needs one; without it, references simply stay as they are and you triage `_sources/CHANGES.md` yourself.
 
-A single upstream file that has been renamed or removed no longer fails the whole refresh — the cached copy is kept, the failure is reported in `_sources/CHANGES.md`, and CI opens a maintenance issue naming the file. Use `--strict` to make any fetch error fatal.
+A single upstream file that has been renamed or removed no longer fails the whole refresh — the cached copy is kept, the failure is reported in `_sources/CHANGES.md`, and CI opens a maintenance issue naming the file. Before giving up, the refresh tries to follow the rename: if exactly one untracked upstream file has the same name, it re-fetches that and updates `scripts/manifest.json` in place (shown as `moved from ...` in the refresh PR). New upstream files in the watched directories are listed in the refresh PR but never tracked automatically. Use `--strict` to make any fetch error fatal.
 
 The package script intentionally excludes GitHub-facing docs, `_sources/`, cache files, and local scratch directories from the runtime `.skill` archive.
 

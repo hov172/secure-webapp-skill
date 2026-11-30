@@ -41,10 +41,20 @@ point for review, not an authority. `check_skill.py` fails the build if the
 refresh workflow ever auto-merges, or if it commits `references/` without having
 run the curation step.
 
-A renamed or removed upstream file no longer fails the refresh: the cached copy
-is kept, `CHANGES.md` records the failure, and CI opens a maintenance issue.
-`refresh.py` exits non-zero only when a whole source comes back empty, or under
-`--strict`.
+A renamed or removed upstream file no longer fails the refresh. On a 404,
+`refresh.py` looks the file up by basename in the upstream tree (one GitHub API
+call per source) and, if exactly one untracked file matches, re-fetches it and
+rewrites `manifest.json` and `reference_map.json`; `CHANGES.md` shows it as
+`moved from ...`. With no unique match the cached copy is kept, `CHANGES.md`
+records the failure, and CI opens a maintenance issue. `refresh.py` exits
+non-zero only when a whole source comes back empty, or under `--strict`.
+
+**New upstream files are reported, never added.** Untracked `.md` files in each
+source's watched directories (`watch` in `manifest.json`, default the whole
+`base_url` path) are compared against a baseline in `_state.json`
+(`known_upstream`). New ones appear under "New upstream files" in `CHANGES.md`
+and the refresh PR body; add one to `files` to track it. The first run only
+records the baseline. `tests/test_refresh_heal.py` covers both behaviors.
 
 **Quiet weeks produce no commit.** `refresh.py` rewrites `_state.json` and
 `CHANGES.md` only when the upstream content or the fetch-error list actually
