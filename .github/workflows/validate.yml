@@ -24,6 +24,9 @@ jobs:
       - run: python3 -B tests/test_refresh_heal.py
       # Behavioral-eval grader matching (synthetic findings, no model).
       - run: python3 -B tests/test_eval_grader.py
+      # The committed package and SHA256SUMS match the committed sources. Runs before the
+      # package step below, which rewrites the package.
+      - run: python3 -B tests/test_release_artifacts.py
       - run: python3 scripts/package_skill.py
       - run: python3 scripts/check_skill.py
       # Detection-corpus coverage: every watchlist item must have a fixture.
