@@ -911,9 +911,9 @@ Four workflows, three of which need no credential of any kind.
 
 | Workflow | Trigger | What it does | Needs a credential? |
 |---|---|---|---|
-| `validate.yml` | every push and PR | Compiles the scripts, packages the archive, runs `check_skill.py`, runs the detection-corpus gate, and proves the build is reproducible | No |
+| `validate.yml` | every push and PR | Compiles the scripts, packages the archive, runs `check_skill.py`, runs the detection-corpus gate, runs the unit tests (refresh self-heal, eval grader, and that the committed package and checksums match the sources), and proves the build is reproducible | No |
 | `refresh-owasp.yml` | Mondays 09:00 UTC, or manual | Fetches upstream OWASP into `_sources/`, optionally curates references, rebuilds the archive, opens a PR, and files a maintenance issue if any tracked file could not be fetched | Only for the optional curation step |
-| `release.yml` | `v*` tags | Rebuilds, regenerates `SHA256SUMS`, validates, and uploads both artifacts to the GitHub release | No |
+| `release.yml` | `v*` tags | Rebuilds, regenerates `SHA256SUMS`, validates, and uploads both artifacts to the GitHub release, using that version's `CHANGELOG.md` entry as the release notes | No |
 | `curate-agent.yml` | manual only | Runs an agent with repository access to curate references for large structural upstream changes, bounded by `verify_agent_changes.py` | Yes |
 
 Invariants `check_skill.py` enforces on these, so they cannot quietly regress:
