@@ -143,6 +143,29 @@ Your CI/CD has access to deploy credentials, signing keys, and source. Treat it 
 - **Sign artifacts.** Sigstore (cosign for containers, gitsign for commits). The signature, plus an SBOM, is what lets downstream verify what they're getting.
 - **Separate environments / accounts.** CI for staging and CI for prod don't share credentials; ideally they're different runners or different accounts.
 
+#### GitHub Actions specifics
+
+The goal is to stop attacker-controlled code reaching a job that holds secrets or a write-scoped `GITHUB_TOKEN`.
+
+- **Default-deny the token.** Set `permissions: {}` at workflow level and grant only what each job needs at job level. Also set the repo default to read-only.
+- **Never interpolate untrusted context into `run:`.** PR titles, branch names and issue bodies are attacker input. Pass them through an intermediate `env:` variable and reference `"$VAR"` in the script, for every context, even ones that look safe.
+  ```yaml
+  # WEAK: title is pasted into the shell script
+  - run: echo "${{ github.event.pull_request.title }}"
+  # STRONG
+  - run: echo "$TITLE"
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+  ```
+- **Avoid privileged triggers.** `pull_request_target` runs with base-repo secrets and a write token, so never check out and run PR code there. Avoid `workflow_run` (a PR can alter the triggering workflow, and artifacts from it are untrusted); chain with `workflow_call` instead. With `issue_comment`, check the actor is authorized and check out a trusted commit SHA, since the PR can change between approval and run. Never check out mutable refs (branch names, PR numbers) in privileged jobs.
+- **Fork PRs.** Require approval for *all* external contributors. "First-time contributors only" lets an attacker earn trust with a harmless PR first.
+- **Check for impostor commits** when pinning: GitHub resolves a SHA from any fork of the repo, so confirm the pinned commit belongs to the intended repository (zizmor's `impostor-commit` audit). Add a Dependabot `cooldown` or Renovate `minimumReleaseAge` so new releases aren't adopted the hour they appear.
+- **Secrets.** Prefer OIDC to static keys; if you must keep static secrets, scope them to a deployment environment and pass them at step level. Don't use `secrets: inherit` (pass only the secrets the called workflow needs; a job's `environment` can still bring its own secrets). Use `actions/checkout` with `persist-credentials: false` unless the job pushes. Require reviewer approval on environments that deploy or publish.
+- **No caches in release/publish workflows.** A poisoned cache can run in the privileged job and leak production secrets.
+- **AI assistants in CI** (PR review, issue triage) are prompt-injection targets. If an untrusted user can trigger one that holds secrets or a write token, give it only the minimum tools.
+- **Runners.** Don't use self-hosted runners on public repos; if you must, use ephemeral ones with restricted network and nothing sensitive on them. Split high- and low-privilege runners into runner groups. Restrict or monitor egress from hosted runners (e.g. Harden-Runner).
+- **Scan the workflows themselves** with CodeQL `actions` and zizmor on every PR (required check), plus a scheduled full scan.
+
 ### 6. Developer machine hygiene
 
 The Shai-Hulud attack succeeded by harvesting npm tokens from developer machines. Treat your dev environment like a privileged credential store, because that's what it is.

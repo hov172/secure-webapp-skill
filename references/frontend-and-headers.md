@@ -117,6 +117,16 @@ Cache-Control: no-store
 
 Avoid `private, no-cache` alone — `no-store` is the right choice for sensitive responses.
 
+**Classify every route before it can be cached** (CDN, reverse proxy, app-level cache):
+
+- `no-store` = no cache may store it. `private` = browser cache only, not shared caches. `no-cache` still *stores*, it only forces revalidation before reuse. `Set-Cookie` or auth does **not** make a response uncacheable.
+- Never mark a response that depends on `Authorization` or a session cookie `public` or give it `s-maxage` unless sharing it is deliberate and reviewed. Changing a route to `no-store` doesn't evict old entries; purge them.
+- **Cache poisoning:** an unkeyed input (header, `X-Forwarded-*`, body on a GET) changes a cacheable response. Cache only routes meant to be shared, trust `Forwarded`/`X-Forwarded-*` only from your own proxy, and don't reflect request metadata into cached HTML, JSON, redirects or headers.
+- **Cache deception:** `/account/profile/image.css` must not route to the personalized `/account/profile` handler. Make dynamic routes reject unexpected path segments, base cacheability on an allowlisted route (not just the file extension), and check extension and `Content-Type` agree.
+- **Complete cache key:** anything that changes the response is in the key or the request is rejected. Use `Vary` for `Accept-Encoding`/`Accept-Language`; `Vary: Cookie` is not an authorization boundary. Normalize URLs identically at CDN, proxy and origin.
+- **Origin and CDN must agree:** review CDN rules that override origin `Cache-Control` or cache by status code, path or extension; give errors, redirects and auth responses explicit policies. App-level caches key on tenant plus every authorization dimension, never hold secrets in keys, and still authorize before returning a hit.
+- Test through the production CDN path with two users and tenants, and append static-looking suffixes to authenticated routes.
+
 ## Cookie configuration
 
 A session cookie at minimum:
@@ -241,6 +251,25 @@ For non-simple requests (custom headers, methods other than GET/POST/HEAD, JSON 
 
 Use `cors` middleware in Node, `django-cors-headers`, `Flask-CORS`, etc. Configure with an allowlist, not a regex that's easy to bypass.
 
+- **Don't treat the preflight as authorization.** Answer it without requiring a session or client certificate, never perform an action on it, and authorize the actual request.
+- **`Access-Control-Expose-Headers`** — scripts only see CORS-safelisted response headers by default; list headers like `X-Total-Count` explicitly, and only ones meant for the client.
+
+### What CORS does not protect
+
+- **It is not access control.** The browser enforces it, only for in-browser scripts; any other client can send any `Origin`. Authenticate and authorize every request server-side as if CORS didn't exist.
+- **It doesn't prevent CSRF.** Simple cross-origin requests (e.g., a form `POST`) skip preflight, so the server processes them even though the response is unreadable. Use the CSRF defenses above.
+- **`Access-Control-Allow-Credentials` only governs whether the script can read the response**, not whether cookies are sent (that's the request's credentials mode plus `SameSite`).
+
+### Matching the `Origin` correctly
+
+- Exact-match full origins (scheme, host, port). Suffix checks allow `attackerexample.com`, prefix checks allow `example.com.attacker.net`; if you must use a regex, escape the dots and anchor both ends.
+- Allow only `https://` origins, and avoid trusting all subdomains: an XSS on any allowed subdomain can read your responses.
+- Prefer the framework's exact-origin option over its pattern/reflect options (Express `cors` `origin: true` reflects any origin; Spring `allowedOriginPatterns`, ASP.NET `SetIsOriginAllowed(_ => true)`, Django `CORS_ALLOW_ALL_ORIGINS`/`CORS_ALLOWED_ORIGIN_REGEXES` are the risky ones).
+
+### Internal and local services
+
+A public site can make the user's browser call `localhost` or intranet services the attacker can't reach directly. If those answer `Access-Control-Allow-Origin: *`, the attacking page can read them even without credentials. Don't send permissive CORS from internal services or dev servers, don't use `*` on responses that depend on network location, and require authentication instead of relying on being unreachable. Don't rely on browsers enforcing Local Network Access.
+
 ## DOM-based foot-guns
 
 These are framework-agnostic XSS sources to grep for in any frontend code:
@@ -260,6 +289,17 @@ These are framework-agnostic XSS sources to grep for in any frontend code:
 Each has legitimate uses, but each needs explicit justification. Sanitization with DOMPurify is the safety net when user-supplied HTML is genuinely required (rich-text comments, markdown rendering).
 
 **Trusted Types.** Where supported, add `require-trusted-types-for 'script'` to the CSP so DOM XSS sinks (`innerHTML`, `eval`, `script.src`, ...) reject plain strings and only accept values created through a named policy; `trusted-types <name>` restricts which policies may exist. The policy itself must sanitize or validate; Trusted Types only forces every sink write through it. Polyfills reproduce the API but not the browser-level sink enforcement.
+
+**Prefer `textContent` for text-only updates.** It inserts markup as literal text; use `innerText` only when rendered formatting matters. Neither protects attribute, event-handler or URL contexts. Raw `innerHTML` is acceptable only for static, hardcoded snippets or sanitized HTML.
+
+### DOM clobbering
+
+Injected non-script HTML with an `id` or `name` matching a variable or browser API (`<a id=config>`) overshadows it, because named elements are resolved on `window` and `document` before built-ins. It matters most when sanitizers or CSP block scripts but markup still gets in; e.g. `window.config.url || 'script.js'` can be redirected to an attacker script.
+
+- **Sanitize with `SANITIZE_NAMED_PROPS`.** DOMPurify's default `SANITIZE_DOM` only covers built-ins: use `DOMPurify.sanitize(dirty, {SANITIZE_NAMED_PROPS: true})` to prefix `id`/`name` with `user-content-`. With the Sanitizer API, `removeAttribute('id')` and `removeAttribute('name')` if untrusted markup doesn't need them, and never fall back to unsanitized HTML in unsupported browsers.
+- **Don't store globals on `window` or `document`, and don't read config from them.** Use local `const`/`let` (note `let` creates no `window` property, so `window.NAME` is still clobberable), `"use strict"`, and encapsulation.
+- **Type-check before sensitive use** (`instanceof`): a clobbered value is an `Element`. Don't trust `document` built-ins even right after assigning them. Feature-detect, since missing APIs in older browsers are clobberable `undefined`s.
+- **`Object.freeze` only for trusted, locally scoped config objects** (it's shallow). Freezing `window`/`document` doesn't work. CSP stops clobbering that loads new scripts, not clobbering of args to code the page already runs (e.g. `eval`).
 
 ## postMessage / iframe communication
 

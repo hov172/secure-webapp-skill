@@ -102,7 +102,7 @@ XSS happens when user-controlled data is interpreted as HTML/JS by the browser. 
 4. **Context-aware encoding for non-HTML contexts:** the right escape function depends on *where* the data lands.
    - HTML body: HTML-encode (`<` → `&lt;`)
    - HTML attribute: HTML-encode plus quote-aware
-   - URL parameter: `encodeURIComponent` / `urllib.parse.quote`
+   - URL parameter: `encodeURIComponent` / `urllib.parse.quote`; when building URLs from data, allow only safe protocols (reject `javascript:` and `data:`)
    - Inside a `<script>` tag with user data: don't. Use `JSON.stringify` and parse, or pass via `data-` attribute and read with `.dataset`.
    - CSS: avoid; if unavoidable, allowlist values. Don't put user data in CSS.
 
@@ -146,13 +146,20 @@ Even with argv form, validate that filenames don't contain `../` (path traversal
 
 ## Other injection contexts
 
-- **LDAP injection:** escape per RFC 4515 or use a parameterized API (`ldap3` in Python, `ldapjs` filter builders). Never interpolate user input into a filter string.
-- **XPath injection:** use parameterized XPath APIs (`XPathExpression` with variables) or precompile queries.
+- **LDAP injection:** escape per RFC 4515 or use a parameterized API (`ldap3` in Python, `ldapjs` filter builders). Never interpolate user input into a filter string. Filters and distinguished names escape differently (RFC 4515 vs RFC 4514), so use a library encoder for the right context; Java's `ctx.search(base, "(uid={0})", new Object[]{input}, controls)` binds the value. Reject an empty password before binding (name plus empty password can succeed as an unauthenticated bind), and bind with a least-privilege account.
+- **XPath injection:** use parameterized XPath APIs (`XPathExpression` with variables) or precompile queries. Compiling alone does not separate data from syntax; values must arrive via variable binding (Java `XPathVariableResolver`, lxml `xpath("//book[@id=$id]", id=value)`). Variables carry values only, so map a user's query-mode choice to a complete fixed expression rather than splicing in path fragments or predicates.
+- **XXE (XML parsers):** disable DTDs (reject DOCTYPE) and keep XInclude off; if DTDs are unavoidable, disable external entities and external DTD loading. Treat an unsupported hardening setting as a failure, not something to skip.
+  - Java: `disallow-doctype-decl` plus `FEATURE_SECURE_PROCESSING` on `DocumentBuilderFactory`/`SAXParserFactory`; for StAX set both `SUPPORT_DTD` and `IS_SUPPORTING_EXTERNAL_ENTITIES` to false; set `ACCESS_EXTERNAL_DTD`/`_STYLESHEET`/`_SCHEMA` to `""` on `TransformerFactory` and `SchemaFactory`. Pass streams, not untrusted URLs. Never use `XMLDecoder` on untrusted input.
+  - Python: use `defusedxml` for untrusted XML. libxml2/PHP: never enable `XML_PARSE_NOENT`/`LIBXML_NOENT`, `DTDLOAD`, or `DTDVALID` on untrusted input.
+  - .NET: keep `XmlReader` at `DtdProcessing.Prohibit` or `Ignore` with a null `XmlResolver`; set `XmlResolver = null` on `XmlDocument`/`XmlTextReader`. Frameworks before 4.5.2 are unsafe by default.
+  - XSLT and schema validation load external resources independently of entities; restrict them too.
+- **Path traversal:** best fix is to keep user input out of paths: use a server-side ID or allowlisted name mapped to the real path. Otherwise decode once, join to a fixed base, resolve to a canonical absolute path (following symlinks), check the result is still inside the base by comparing path *components* (so `/srv/uploads-old` fails a check for `/srv/uploads`), and use the checked path. Don't strip `../`. An absolute second argument to `os.path.join`/`Path.Combine`/`path.resolve` discards the base. Prefer APIs that enforce containment at open time (Go `os.Root`, Linux `openat2` with `RESOLVE_BENEATH`), and validate archive entry names the same way (Zip Slip).
 - **Regex injection (ReDoS + logic bugs):** if you build regex from user input, escape metacharacters (`re.escape()` in Python, `lodash.escapeRegExp` in JS). Avoid catastrophic-backtracking patterns (nested quantifiers like `(a+)+`); use timeouts on regex execution if the input is untrusted.
 - **CSV/formula injection:** when exporting to CSV or Excel, prefix any cell starting with `=`, `+`, `-`, `@`, tab, or null with a single quote. RFC 4180 escaping alone doesn't address spreadsheet formula execution.
 - **Header injection:** if user input goes into HTTP response headers (e.g., a redirect Location, a Set-Cookie value, a custom CORS header), strip CR/LF. Most modern frameworks do this; raw `res.setHeader` calls are the risk.
 - **Host and forwarded headers:** `Host`/`:authority`, `Forwarded` and `X-Forwarded-*` are client-controlled unless your own proxy sets them. Build absolute URLs (reset links, emails) from configuration, accept only known hostnames (`ALLOWED_HOSTS`, `AllowedHosts`, `config.hosts`), have the edge proxy strip client-sent forwarded headers, and give the proxy a default vhost that doesn't serve the app.
-- **Template injection (SSTI):** never use user input as a template — `render_template_string(user_input)` in Flask/Jinja, `eval` in JS template engines, `Mustache.render(userTemplate, data)`. The user input goes in the *data*, not the *template*.
+- **Template injection (SSTI):** never use user input as a template — `render_template_string(user_input)` in Flask/Jinja, `eval` in JS template engines, `Mustache.render(userTemplate, data)`. The user input goes in the *data*, not the *template*. The same goes for input that picks a template name or include target (map it to a fixed list) and for string-evaluating features (FreeMarker `?interpret`/`?eval`, Twig `template_from_string()`). Pass only the values a template needs (no secrets or service clients), prefer a logic-less engine such as Mustache, and keep auto-escaping on (it stops XSS, not SSTI). Don't try to filter template syntax; denylists miss payloads. If users must author templates, limit it to privileged roles, use the engine's sandbox (Jinja2 `SandboxedEnvironment`, Twig `SecurityPolicy`, FreeMarker `ALLOWS_NOTHING_RESOLVER`), and render in an isolated process with time and memory limits, since sandboxes don't bound CPU or memory.
+- **Dynamic code and scriptable content:** avoid `eval()` and expression languages such as SpEL on user data. Sanitize or disable user-supplied SVG (strip scripts and `foreignObject`), Markdown, CSS, XSL stylesheets, and BBCode. Sanitize input headed for JNDI, memcache, SMTP/IMAP, and format strings.
 - **Log injection:** if user input is written to logs that someone later parses or views in a terminal, strip CR/LF and ANSI escape codes. (Not a high-severity vuln on its own but enables forging log entries.)
 
 ## Decoding: do it once, in the right place
@@ -167,7 +174,8 @@ Validation is for business correctness, but a few patterns also reduce attack su
 - **Length caps.** Every string field gets a max length appropriate to its purpose. Prevents DoS and bounds the blast radius of any downstream parsing bug.
 - **Allowlists over blocklists** for any enumerable field — countries, currencies, sort columns, file types, redirect destinations.
 - **Reject vs. sanitize:** prefer rejecting invalid input outright (return a 400) over silently cleaning it. Silent cleaning hides bugs and creates surprising behavior.
-- **Validate on the server, always.** Client-side validation is for UX, not security.
+- **Validate on the server, always.** Client-side validation is for UX, not security. Enforce it at a trusted service layer.
+- **Validate combinations, not just fields.** Check that related values are consistent (suburb vs ZIP, start before end).
 
 For request schemas, use a validation library (Zod, Yup, Joi, Pydantic, marshmallow, FluentValidation) and apply it at the request boundary before the handler runs. This makes input shape an enforced contract.
 
@@ -180,6 +188,12 @@ The standard separates these from injection prevention because they're about *in
 - A coupon code that's syntactically valid but expired.
 - A multi-step workflow where step 3 is hit directly without completing steps 1 and 2.
 - A "quantity" field that accepts 999999999 and crashes the inventory system.
+
+Further checks (ASVS V2.3/V2.4):
+
+- **Sequence:** process a user's flow only in the expected step order, with no skipped steps.
+- **Atomicity:** wrap multi-step operations in transactions (all or rollback); use business-level locks so limited resources (seats, delivery slots) can't be double-booked.
+- **Limits:** enforce documented business limits per user and globally, plus anti-automation against excessive calls, garbage data, and quota exhaustion (repeated small transfers, mass friend adds). Require multi-user approval for high-value flows (L3).
 
 Defenses are application-specific: enforce state machines on the server, check ownership and state on every step, set rational bounds on all numeric inputs, and treat client-supplied step indicators as hints not facts.
 

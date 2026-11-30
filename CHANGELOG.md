@@ -3,6 +3,39 @@
 All notable changes to this skill. Versions follow the `VERSION` file, which
 must match `package.json`.
 
+## 1.4.23
+
+### Added
+
+Guidance from 28 newly tracked upstream sources (PR #53): ASVS V1, V2, V4, V9,
+V10, V15 and 22 OWASP cheat sheets.
+
+- **Tokens and OAuth** (`tokens-and-oauth.md`): token-type checks, mix-up
+  defense (`iss`), sender-constrained tokens (DPoP/mTLS), refresh-token absolute
+  expiry and revocation, dynamic client registration, PAR/`response_mode`,
+  back-channel logout validation, identifying users by `iss` + `sub`.
+- **Auth** (`auth-and-sessions.md`): passkey/WebAuthn relying-party pitfalls and
+  SAML service-provider validation (signature wrapping, Audience/Recipient/
+  `InResponseTo`, replay).
+- **Input** (`input-handling.md`): path traversal canonicalization, XXE
+  hardening per parser, SSTI, LDAP and XPath specifics, dynamic-code and
+  scriptable-content sinks, step-order and limit checks for business logic.
+- **Frontend** (`frontend-and-headers.md`): web cache poisoning and deception,
+  what CORS does not protect, Origin matching pitfalls, internal-service CORS,
+  DOM clobbering.
+- **APIs** (`apis-and-files.md`): HTTP message hygiene and request smuggling,
+  surviving abusive input (DoS), webhook receiver hardening.
+- **Authorization** (`authorization.md`): decision points, fail-closed policy
+  engines, list/search/export endpoints, policy distribution.
+- **AI** (`ai-and-llm.md`): RAG access control and ingestion, model files as
+  code and production model operations.
+- **Supply chain** (`supply-chain.md`): GitHub Actions specifics
+  (`permissions`, `pull_request_target`, untrusted `${{ }}`, secrets scoping).
+- **Secure coding** (`secure-coding.md`): more ASVS V15, dangerous functionality
+  and safe concurrency, server-side document and media rendering.
+- **Crypto** (`data-and-crypto.md`): post-quantum migration.
+- **Design** (`insecure-design.md`): business-logic abuse modelling.
+
 ## 1.4.22
 
 ### Changed

@@ -58,6 +58,7 @@ A JWT verifier must check:
 - **Issuer (`iss`)** — matches the expected issuer. Especially critical if multiple issuers exist.
 - **Audience (`aud`)** — the token was issued for *this* service. Stops a token issued for service A from being replayed against service B.
 - **(Optional) JWT ID (`jti`) for revocation** — see below.
+- **Token type** — accept only the type the endpoint expects. An ID token must not authorize API calls, and an access token must not prove who logged in. Otherwise a valid token of the wrong type from the same issuer gets accepted.
 
 ### 4. Storing tokens on the client
 
@@ -123,6 +124,10 @@ What goes wrong:
 - **Skipping PKCE** — required for public clients, recommended for all clients.
 - **Trusting unvalidated redirects.** The provider must only redirect to an exact-match registered URL. If your app accepts arbitrary `redirect_uri`s in the OAuth flow, an attacker can hijack codes.
 - **Exposing client secrets in browser code.** If your app is a SPA, you don't have a client secret — use PKCE only.
+- **Mix-up attacks.** If the client talks to more than one authorization server, a malicious one can trick it into sending a code or token to the wrong place. Require the `iss` value in the authorization response and token response and validate it. Reject server metadata whose issuer doesn't exactly match the pre-configured one.
+- **Values not bound to the browser session.** `state`, `nonce` and `code_verifier` must be unguessable, per-transaction, and tied to the user-agent session that started the flow. Otherwise a code or ID token from someone else's flow is accepted.
+- **Tokens reaching the browser.** Give tokens only to components that need them. With a backend-for-frontend, access and refresh tokens stay on the backend and the SPA holds only a session cookie.
+- **Requesting broad scopes.** Ask only for the scopes you need.
 
 ### Validating an OIDC ID token
 
@@ -130,6 +135,7 @@ When using "Sign in with X" via OIDC:
 
 - Fetch the provider's JWKS (signing keys) over HTTPS, cache, and refresh per the cache headers.
 - Verify the ID token's signature, `iss`, `aud` (must be your client ID), `exp`, `nonce` (should match a value you sent), and `sub` (the stable user identifier — use this, not email, as the foreign key).
+- **Back-channel logout:** a forged logout token is a forced-logout DoS. Require `typ` of `logout+jwt`, the event claim with the correct back-channel logout member name, and **no** `nonce` (that would make it an ID token). Prefer a short expiry (about 2 minutes).
 - The `email` claim is informational. Some providers don't verify email ownership. Check `email_verified` if you rely on it.
 - The user's `sub` from a given provider is stable and unique within that provider — but a user can have accounts at multiple providers. Plan for "this user signed in with Google, then later wants to also link GitHub."
 
@@ -139,9 +145,14 @@ A much taller order. Read the OAuth 2.1 BCP (RFC 9700). Use a vetted server libr
 
 - Exact-match `redirect_uri` validation on every request.
 - Authorization codes are single-use, expire in 10 minutes, bound to the client and `code_verifier`.
-- Refresh tokens are rotated on every use; old refresh tokens are revoked when reused (stolen-token detection).
+- Refresh tokens are rotated on every use; old refresh tokens are revoked when reused (stolen-token detection). For public clients, prefer sender-constrained refresh tokens (DPoP or mTLS) over rotation alone.
+- Refresh tokens have an **absolute** expiry, even if you slide the expiry on use, and users can revoke refresh tokens and reference access tokens from the authorization server UI.
+- **Unauthenticated dynamic client registration** lets anyone register a malicious client. Validate registered URIs and metadata, get user consent, and warn the user before authorizing an untrusted client.
+- Allow each client only the grants and `response_mode` values it needs; `code` always with PAR at higher assurance. Never enable `token` (implicit) or `password` grants.
+- For high-risk APIs, issue only sender-constrained access tokens (mTLS-bound or DPoP), so a stolen token can't be replayed by someone else.
 - Scopes are checked on every protected resource access.
 - Consent screens that clearly show what's being requested and to whom.
+- OP-side logout: require user confirmation or validate `id_token_hint` on RP-initiated logout requests, or anyone can log users out.
 
 **Device Authorization Grant (RFC 8628) and other cross-device flows** are phishable: an attacker starts the flow on their own machine and tricks the victim into entering the code on the genuine sign-in page. Enable the grant only for clients that are truly input-constrained, make user codes short-lived, high-entropy and rate-limited, make the verification page say the user is authorizing a *device* (show client/device details and ask for confirmation), issue narrow-scope short-lived tokens including refresh tokens (RFC 10027), and establish device proximity where possible (IP/geolocation alone doesn't prove it).
 
@@ -151,7 +162,9 @@ If your API receives bearer tokens issued by an authorization server:
 
 - Validate the token (signature, exp, iss, aud) before doing anything else.
 - Cache JWKS lookups; don't fetch the keys on every request (and don't fetch from a URL the token specifies — use a configured URL).
-- Map the token's `sub` (and `org` claim, if multi-tenant) to your local user/tenant model.
+- Map the token's `sub` (and `org` claim, if multi-tenant) to your local user/tenant model. Identify users by claims that can't be reassigned: `iss` + `sub`, never email or username.
+- If an action needs a particular authentication strength or recency, check the token's `acr`, `amr` and `auth_time` claims rather than assuming a valid token implies it.
+- For high-value APIs, require sender-constrained tokens (mTLS or DPoP) so a leaked bearer token alone is useless.
 - Check scopes for the operation being performed.
 - For revocation-sensitive contexts, consider token introspection (RFC 7662) — but that adds latency.
 

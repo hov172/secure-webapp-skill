@@ -58,6 +58,17 @@ What NOT to use:
 - DSA.
 - Curves below P-256.
 
+### Post-quantum migration
+
+A large enough quantum computer would break RSA, Diffie-Hellman and elliptic curves (key exchange, public-key encryption, signatures). Symmetric crypto is not the problem: AES-256 gives extra margin, though NIST still permits AES-128/192/256.
+
+- **Build a crypto inventory first.** One entry per use: purpose and required lifetime, protocol/algorithm/parameters and library version, key and certificate IDs (metadata only, never key material), dependencies (proxies, KMS, HSMs, backups, signature verifiers as well as signers), and an owner with a migration path or recorded blocker. Map each transport hop separately, including gateway-to-app.
+- **Prioritize by lifetime.** Harvest-now-decrypt-later means traffic and stored data that must stay confidential for years, with keys protected by RSA/ECC, come first, because upgrading later can't protect copies already collected. Plan early for long-lived trust (firmware and software verification, trust anchors, signed records) since every verifier must be updated. Check how data keys are wrapped even when the data itself uses AES.
+- **Key establishment:** use a supported integration of ML-KEM (FIPS 203). It produces a shared secret; it doesn't encrypt data or authenticate the peer. **Transport:** pilot a hybrid classical+PQC exchange such as `X25519MLKEM768` from the TLS library. Don't build your own combination.
+- **Signatures are a separate migration** (ML-DSA, FIPS 204). A hybrid TLS key exchange does not make classical certificate signatures quantum-resistant, so check the algorithms in leaf, intermediate and trust-anchor certificates. If a scheme requires dual signatures, require both to verify; accepting either permits classical-only acceptance. Don't bolt a custom signature field onto an existing token or certificate format.
+- **Test the real path:** negotiated key exchange on actual clients, proxies and gateways (and on resumed TLS sessions), larger handshake/certificate/signature sizes against field and message limits, and rejection of invalid or disallowed algorithms. Where PQC is required, a failure must not silently retry classical-only.
+- **Roll out gradually** with rollback and alerts on unexpected classical-only use. Treat a classical-only fallback as a security exception with an owner and expiry date, and restrict classical-only exceptions to identified legacy artifacts, not new ones.
+
 ### Random number generation
 
 - **Always** use a cryptographically secure RNG for security-relevant values.
